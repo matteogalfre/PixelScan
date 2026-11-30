@@ -13,7 +13,7 @@ import android.view.View
  * tourne moins vite que l'écran.
  */
 class Cadre(context: Context) : View(context) {
-  private val bleu = Color.parseColor("#29ABF5")
+  private val bleu = Color.parseColor("#7CF3D0")
   private val trait = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     style = Paint.Style.STROKE
     strokeWidth = 3f * resources.displayMetrics.density
@@ -44,7 +44,7 @@ class Cadre(context: Context) : View(context) {
       if (a == null) affiche = c.copyOf()
       else for (i in 0 until 8) {
         val d = c[i] - a[i]
-        a[i] += d * 0.35f
+        a[i] += d * 0.55f
         if (kotlin.math.abs(d) > 0.5f) encore = true
       }
       if (opacite < 1f) { opacite = (opacite + 0.15f).coerceAtMost(1f); encore = true }
@@ -58,7 +58,7 @@ class Cadre(context: Context) : View(context) {
       for (i in 1 until 4) chemin.lineTo(p[i * 2], p[i * 2 + 1])
       chemin.close()
       val alphaFond = (40 + 90 * progression) * opacite
-      fond.color = Color.argb(alphaFond.toInt(), 41, 171, 245)
+      fond.color = Color.argb(alphaFond.toInt(), 124, 243, 208)
       canvas.drawPath(chemin, fond)
       trait.alpha = (255 * opacite).toInt()
       canvas.drawPath(chemin, trait)

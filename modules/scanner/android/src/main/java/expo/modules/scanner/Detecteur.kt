@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import org.opencv.android.OpenCVLoader
 import org.opencv.android.Utils
 import org.opencv.core.Core
-import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.MatOfDouble
 import org.opencv.core.MatOfPoint
@@ -12,6 +11,7 @@ import org.opencv.core.MatOfPoint2f
 import org.opencv.core.Point
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -20,6 +20,11 @@ import kotlin.math.roundToInt
  * Trouve le contour d'une feuille dans une image en niveaux de gris.
  * Les coins sont rendus normalisés (0..1) dans l'ordre haut-gauche, haut-droit,
  * bas-droit, bas-gauche : [x0, y0, x1, y1, x2, y2, x3, y3].
+ *
+ * Précision : approxPolyDP donne des coins approximatifs (coins arrondis, ombre,
+ * doigt). On refait donc chaque côté par une droite ajustée sur les points du contour
+ * (en ignorant les abords des coins), et les coins deviennent l'intersection des
+ * droites voisines.
  */
 object Detecteur {
   private var pret = false
@@ -29,22 +34,20 @@ object Detecteur {
     return pret
   }
 
-  /** gris : image 8 bits déjà à l'endroit. Ne la libère pas. */
-  fun detecter(gris: Mat): FloatArray? {
+  /** gris : image 8 bits déjà à l'endroit, au plus ~cote px de grand côté. Ne la libère pas. */
+  fun detecter(gris: Mat, cote: Double = 560.0): FloatArray? {
     if (!init()) return null
     val w = gris.cols().toDouble()
     val h = gris.rows().toDouble()
-    val echelle = 480.0 / max(w, h)
+    val echelle = cote / max(w, h)
     val petit = Mat()
     if (echelle < 1) Imgproc.resize(gris, petit, Size(w * echelle, h * echelle), 0.0, 0.0, Imgproc.INTER_AREA)
     else gris.copyTo(petit)
     val flou = Mat()
     Imgproc.GaussianBlur(petit, flou, Size(5.0, 5.0), 0.0)
 
-    val aireMin = petit.rows() * petit.cols() * 0.12
-    // 1) bords de Canny, seuils calés sur la luminosité médiane
+    val aireMin = petit.rows() * petit.cols() * 0.10
     var quad = parBords(flou, aireMin)
-    // 2) repli : feuille claire sur fond sombre, seuil d'Otsu
     if (quad == null) quad = parSeuil(flou, aireMin)
 
     val pw = petit.cols().toFloat()
@@ -52,12 +55,7 @@ object Detecteur {
     petit.release(); flou.release()
     quad ?: return null
     val pts = ordonner(quad)
-    return floatArrayOf(
-      pts[0].x.toFloat() / pw, pts[0].y.toFloat() / ph,
-      pts[1].x.toFloat() / pw, pts[1].y.toFloat() / ph,
-      pts[2].x.toFloat() / pw, pts[2].y.toFloat() / ph,
-      pts[3].x.toFloat() / pw, pts[3].y.toFloat() / ph,
-    )
+    return FloatArray(8) { if (it % 2 == 0) pts[it / 2].x.toFloat() / pw else pts[it / 2].y.toFloat() / ph }
   }
 
   fun detecter(bitmap: Bitmap): FloatArray? {
@@ -67,7 +65,7 @@ object Detecteur {
     val gris = Mat()
     Imgproc.cvtColor(couleur, gris, Imgproc.COLOR_RGBA2GRAY)
     couleur.release()
-    val r = detecter(gris)
+    val r = detecter(gris, 900.0)
     gris.release()
     return r
   }
@@ -113,7 +111,7 @@ object Detecteur {
   private fun meilleurQuad(binaire: Mat, aireMin: Double): Array<Point>? {
     val contours = ArrayList<MatOfPoint>()
     val hier = Mat()
-    Imgproc.findContours(binaire, contours, hier, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
+    Imgproc.findContours(binaire, contours, hier, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_NONE)
     hier.release()
     // un contour qui couvre presque toute l'image, c'est le bord de l'image, pas une feuille
     val aireMax = binaire.rows() * binaire.cols() * 0.92
@@ -124,9 +122,9 @@ object Detecteur {
       .take(6)
     var trouve: Array<Point>? = null
     for ((c, _) in tries) {
-      val c2f = MatOfPoint2f(*c.toArray())
+      val tous = c.toArray()
+      val c2f = MatOfPoint2f(*tous)
       val perim = Imgproc.arcLength(c2f, true)
-      // tolérance croissante : coins arrondis, ombre, doigt sur le bord…
       for (eps in doubleArrayOf(0.02, 0.03, 0.045)) {
         val approx = MatOfPoint2f()
         Imgproc.approxPolyDP(c2f, approx, eps * perim, true)
@@ -134,7 +132,7 @@ object Detecteur {
         approx.release()
         if (pts.size == 4 && Imgproc.isContourConvex(MatOfPoint(*pts)) &&
           Imgproc.contourArea(MatOfPoint(*pts)) >= aireMin) {
-          trouve = pts; break
+          trouve = affiner(ordonner(pts), tous); break
         }
       }
       c2f.release()
@@ -144,7 +142,62 @@ object Detecteur {
     return trouve
   }
 
-  private fun ordonner(p: Array<Point>): Array<Point> {
+  // ---------- affinage des coins par ajustement de droites ----------
+
+  private fun distSegment(p: Point, a: Point, b: Point): Double {
+    val dx = b.x - a.x; val dy = b.y - a.y
+    val l2 = dx * dx + dy * dy
+    val t = if (l2 == 0.0) 0.0 else (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).coerceIn(0.0, 1.0)
+    return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+  }
+
+  /** Droite (vx, vy, x0, y0) ajustée sur les points d'un côté, ou null. */
+  private fun droite(points: List<Point>): DoubleArray? {
+    if (points.size < 8) return null
+    val m = MatOfPoint2f(*points.toTypedArray())
+    val ligne = Mat()
+    Imgproc.fitLine(m, ligne, Imgproc.DIST_HUBER, 0.0, 0.01, 0.01)
+    val r = DoubleArray(4)
+    for (i in 0 until 4) r[i] = ligne.get(i, 0)[0]
+    m.release(); ligne.release()
+    return r
+  }
+
+  private fun intersection(a: DoubleArray, b: DoubleArray): Point? {
+    val det = a[0] * b[1] - a[1] * b[0]
+    if (abs(det) < 1e-6) return null
+    val t = ((b[2] - a[2]) * b[1] - (b[3] - a[3]) * b[0]) / det
+    return Point(a[2] + t * a[0], a[3] + t * a[1])
+  }
+
+  private fun affiner(coins: Array<Point>, contour: Array<Point>): Array<Point> {
+    val cotes = List(4) { ArrayList<Point>() }
+    val longueurs = DoubleArray(4) { i -> val a = coins[i]; val b = coins[(i + 1) % 4]; hypot(b.x - a.x, b.y - a.y) }
+    val tol = 0.03 * longueurs.average()
+    for (p in contour) {
+      var meilleur = -1; var dmin = Double.MAX_VALUE
+      for (i in 0 until 4) {
+        val d = distSegment(p, coins[i], coins[(i + 1) % 4])
+        if (d < dmin) { dmin = d; meilleur = i }
+      }
+      if (dmin > tol) continue
+      // ignorer les abords des coins (arrondis, ombre portée)
+      val a = coins[meilleur]; val b = coins[(meilleur + 1) % 4]
+      val marge = 0.1 * longueurs[meilleur]
+      if (hypot(p.x - a.x, p.y - a.y) < marge || hypot(p.x - b.x, p.y - b.y) < marge) continue
+      cotes[meilleur].add(p)
+    }
+    val lignes = cotes.map { droite(it) }
+    if (lignes.any { it == null }) return coins
+    val diag = hypot(coins[2].x - coins[0].x, coins[2].y - coins[0].y)
+    return Array(4) { i ->
+      // coin i = intersection du côté précédent (i-1 → i) et du côté i (i → i+1)
+      val p = intersection(lignes[(i + 3) % 4]!!, lignes[i]!!)
+      if (p == null || hypot(p.x - coins[i].x, p.y - coins[i].y) > 0.06 * diag) coins[i] else p
+    }
+  }
+
+  fun ordonner(p: Array<Point>): Array<Point> {
     val hg = p.minByOrNull { it.x + it.y }!!
     val bd = p.maxByOrNull { it.x + it.y }!!
     val hd = p.minByOrNull { it.y - it.x }!!
@@ -153,10 +206,9 @@ object Detecteur {
   }
 
   /** Redresse la zone délimitée par les coins normalisés. */
-  fun redresser(src: Bitmap, coins: FloatArray): Bitmap {
-    init()
-    val w = src.width.toDouble()
-    val h = src.height.toDouble()
+  fun redresser(entree: Mat, coins: FloatArray): Mat {
+    val w = entree.cols().toDouble()
+    val h = entree.rows().toDouble()
     val p = Array(4) { Point(coins[it * 2] * w, coins[it * 2 + 1] * h) }
     val largeur = max(hypot(p[1].x - p[0].x, p[1].y - p[0].y), hypot(p[2].x - p[3].x, p[2].y - p[3].y))
     val hauteur = max(hypot(p[3].x - p[0].x, p[3].y - p[0].y), hypot(p[2].x - p[1].x, p[2].y - p[1].y))
@@ -165,26 +217,22 @@ object Detecteur {
     val de = MatOfPoint2f(*p)
     val vers = MatOfPoint2f(Point(0.0, 0.0), Point(ow - 1.0, 0.0), Point(ow - 1.0, oh - 1.0), Point(0.0, oh - 1.0))
     val m = Imgproc.getPerspectiveTransform(de, vers)
-    val entree = Mat()
-    Utils.bitmapToMat(src, entree)
-    val sortie = Mat(oh, ow, CvType.CV_8UC4)
+    val sortie = Mat(oh, ow, entree.type())
     Imgproc.warpPerspective(entree, sortie, m, Size(ow.toDouble(), oh.toDouble()), Imgproc.INTER_CUBIC)
-    val bmp = Bitmap.createBitmap(ow, oh, Bitmap.Config.ARGB_8888)
-    Utils.matToBitmap(sortie, bmp)
-    de.release(); vers.release(); m.release(); entree.release(); sortie.release()
-    return bmp
+    de.release(); vers.release(); m.release()
+    return sortie
   }
 
   /** Tourne une image de 90/180/270 degrés (sens horaire). */
-  fun tourner(gris: Mat, degres: Int): Mat {
-    if (degres % 360 == 0) return gris
+  fun tourner(img: Mat, degres: Int): Mat {
+    if (degres % 360 == 0) return img
     val out = Mat()
     val code = when ((degres % 360 + 360) % 360) {
       90 -> Core.ROTATE_90_CLOCKWISE
       180 -> Core.ROTATE_180
       else -> Core.ROTATE_90_COUNTERCLOCKWISE
     }
-    Core.rotate(gris, out, code)
+    Core.rotate(img, out, code)
     return out
   }
 }

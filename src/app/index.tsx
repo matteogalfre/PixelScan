@@ -1,173 +1,171 @@
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useEffect, useRef, useState } from 'react';
-import { Animated, FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Scanner, ScannerView, type Detection, type Prise, type ScannerViewRef } from '../../modules/scanner';
-import { c } from '../theme';
+import { MenuDoc, ouvrirDoc } from '../components/MenuDoc';
+import { Feuille, LigneMenu, Rond, T } from '../components/ui';
+import { dateCourte, fichier, useDocs, type Doc } from '../lib/docs';
+import { depuisGalerie, scanner } from '../lib/scan';
+import { c, degradeAccent, f, r } from '../theme';
 
-type Page = { brut: string; redresse: string; detectee: boolean; auto: boolean };
+const TRIS = [
+  { id: 'recent', libelle: 'Récents' },
+  { id: 'ancien', libelle: 'Anciens' },
+  { id: 'nom', libelle: 'Nom' },
+] as const;
+type Tri = (typeof TRIS)[number]['id'];
 
-/** Étape 1 : le viseur seul, pour juger la détection en direct sur le téléphone. */
-export default function Viseur() {
-  const haut = useSafeAreaInsets().top;
-  const ref = useRef<ScannerViewRef>(null);
-  const [autorise, setAutorise] = useState<boolean | null>(null);
-  const [torche, setTorche] = useState(false);
-  const [auto, setAuto] = useState(true);
-  const [det, setDet] = useState<Detection>({ found: false, stable: false });
-  const [pages, setPages] = useState<Page[]>([]);
-  const [revue, setRevue] = useState(false);
-  const flash = useRef(new Animated.Value(0)).current;
+export default function Accueil() {
+  const ins = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const docs = useDocs();
+  const [recherche, setRecherche] = useState('');
+  const [tri, setTri] = useState<Tri>('recent');
+  const [choixTri, setChoixTri] = useState(false);
+  const [menu, setMenu] = useState<Doc | undefined>();
 
-  useEffect(() => {
-    Scanner.requestPermission().then((r) => setAutorise(r.granted));
-  }, []);
+  const liste = useMemo(() => {
+    const q = recherche.trim().toLowerCase();
+    const l = q ? docs.filter((d) => d.nom.toLowerCase().includes(q)) : [...docs];
+    if (tri === 'recent') l.sort((a, b) => b.cree - a.cree);
+    else if (tri === 'ancien') l.sort((a, b) => a.cree - b.cree);
+    else l.sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+    return l;
+  }, [docs, recherche, tri]);
 
-  const surPrise = async (p: Prise) => {
-    if (!p.uri || !p.corners) return;
-    flash.setValue(1);
-    Animated.timing(flash, { toValue: 0, duration: 250, useNativeDriver: true }).start();
-    const w = await Scanner.warp(p.uri, p.corners);
-    setPages((ps) => [...ps, { brut: p.uri!, redresse: w.uri, detectee: !!p.detected, auto: !!p.auto }]);
-  };
-
-  const consigne = det.capturing
-    ? 'Prise…'
-    : !det.found
-      ? "Placez le document devant l'écran"
-      : det.waiting
-        ? 'Page suivante'
-        : auto
-          ? 'Ne bougez plus'
-          : 'Document détecté';
-
-  if (autorise === false) {
-    return (
-      <View style={[s.plein, s.centre]}>
-        <Text style={s.texte}>PixelScan a besoin de l'appareil photo.</Text>
-        <Pressable onPress={() => Scanner.requestPermission().then((r) => setAutorise(r.granted))} style={s.bouton}>
-          <Text style={s.texte}>Autoriser</Text>
-        </Pressable>
-      </View>
-    );
-  }
+  const larg = (width - 20 * 2 - 14) / 2;
+  const pages = docs.reduce((n, d) => n + d.pages.length, 0);
 
   return (
-    <View style={s.plein}>
-      <View style={[s.barre, { paddingTop: haut }]}>
-        <Pressable hitSlop={12} style={s.icone}>
-          <Ionicons name="chevron-back" size={30} color={c.texte} />
-        </Pressable>
-        <Pressable hitSlop={12} style={s.icone} onPress={() => setTorche((t) => !t)}>
-          <MaterialCommunityIcons name={torche ? 'flash' : 'flash-off'} size={28} color={c.texte} />
-        </Pressable>
-        <View style={{ flex: 1 }} />
-        <Pressable hitSlop={12} style={s.mode} onPress={() => setAuto((a) => !a)}>
-          <Text style={s.modeTexte}>{auto ? 'Auto' : 'Manuel'}</Text>
-          <MaterialCommunityIcons name="swap-horizontal" size={26} color={c.texte} />
-        </Pressable>
-      </View>
-
-      <View style={s.plein}>
-        {autorise && (
-          <ScannerView
-            ref={ref}
-            style={StyleSheet.absoluteFill}
-            torch={torche}
-            autoCapture={auto}
-            onDetection={(e) => setDet(e.nativeEvent)}
-            onCapture={(e) => surPrise(e.nativeEvent)}
-          />
-        )}
-        <View style={s.toast} pointerEvents="none">
-          <Text style={s.toastTexte}>{consigne}</Text>
-        </View>
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#fff', opacity: flash }]} />
-      </View>
-
-      <View style={s.bas}>
-        <Text style={s.multi}>MULTI</Text>
-        <View style={s.ligne}>
-          <View style={s.cote} />
-          <Pressable onPress={() => ref.current?.capture()} style={({ pressed }) => [s.declencheur, pressed && { opacity: 0.7 }]}>
-            <View style={s.declencheurInterieur} />
-          </Pressable>
-          <View style={s.cote}>
-            {pages.length > 0 && (
-              <Pressable onPress={() => setRevue(true)} style={s.vignette}>
-                <Image source={pages[pages.length - 1].redresse} style={s.vignetteImg} contentFit="cover" />
-                <View style={s.compteur}>
-                  <Text style={s.compteurTexte}>{pages.length}</Text>
+    <View style={[s.plein, { paddingTop: ins.top }]}>
+      <FlatList
+        data={liste}
+        keyExtractor={(d) => d.id}
+        numColumns={2}
+        columnWrapperStyle={{ gap: 14, paddingHorizontal: 20 }}
+        contentContainerStyle={{ gap: 22, paddingBottom: 150 + ins.bottom }}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={
+          <View style={s.tete}>
+            <View style={s.marque}>
+              <Image source={require('../../assets/icon.png')} style={s.logo} />
+              <T v="label" style={{ color: c.texte, letterSpacing: 1.6 }}>PixelScan</T>
+            </View>
+            <T v="titre">Documents</T>
+            <T v="petit" style={{ marginTop: 2 }}>
+              {docs.length === 0 ? 'Rien de scanné pour l’instant' : `${docs.length} document${docs.length > 1 ? 's' : ''} · ${pages} page${pages > 1 ? 's' : ''}`}
+            </T>
+            {docs.length > 0 && (
+              <View style={s.outils}>
+                <View style={s.recherche}>
+                  <Ionicons name="search" size={19} color={c.doux} />
+                  <TextInput
+                    value={recherche}
+                    onChangeText={setRecherche}
+                    placeholder="Rechercher"
+                    placeholderTextColor={c.pale}
+                    selectionColor={c.accent}
+                    cursorColor={c.accent}
+                    style={s.champ}
+                  />
+                  {recherche.length > 0 && <Rond nom="close-circle" taille={18} couleur={c.pale} onPress={() => setRecherche('')} style={{ width: 34, height: 34 }} />}
                 </View>
-              </Pressable>
-            )}
-          </View>
-        </View>
-      </View>
-
-      <Modal visible={revue} animationType="slide" onRequestClose={() => setRevue(false)}>
-        <View style={[s.plein, { paddingTop: haut }]}>
-          <View style={s.barreRevue}>
-            <Pressable hitSlop={12} onPress={() => setRevue(false)}>
-              <Ionicons name="chevron-back" size={30} color={c.texte} />
-            </Pressable>
-            <Text style={s.titre}>{pages.length} page{pages.length > 1 ? 's' : ''}</Text>
-            <Pressable hitSlop={12} onPress={() => { setPages([]); setRevue(false); }}>
-              <Text style={[s.texte, { color: c.bleu }]}>Vider</Text>
-            </Pressable>
-          </View>
-          <FlatList
-            data={pages}
-            keyExtractor={(p) => p.redresse}
-            contentContainerStyle={{ padding: 16, gap: 24 }}
-            renderItem={({ item, index }) => (
-              <View style={{ gap: 8 }}>
-                <Text style={s.legende}>
-                  Page {index + 1} · {item.auto ? 'prise auto' : 'bouton'} · {item.detectee ? 'bords trouvés' : 'aucun bord, image entière'}
-                </Text>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <Image source={item.brut} style={s.revueImg} contentFit="contain" />
-                  <Image source={item.redresse} style={s.revueImg} contentFit="contain" />
-                </View>
+                <Pressable style={s.puce} onPress={() => setChoixTri(true)}>
+                  <Ionicons name="swap-vertical" size={16} color={c.texte} />
+                  <T style={s.puceTexte}>{TRIS.find((t) => t.id === tri)!.libelle}</T>
+                </Pressable>
               </View>
             )}
+          </View>
+        }
+        ListEmptyComponent={
+          docs.length === 0 ? (
+            <View style={s.vide}>
+              <View style={s.videHalo}>
+                <Image source={require('../../assets/icon.png')} style={s.videLogo} />
+              </View>
+              <T v="sous" style={{ textAlign: 'center' }}>Votre premier scan</T>
+              <T v="petit" style={{ textAlign: 'center', fontSize: 15, lineHeight: 22 }}>
+                Posez une feuille sur une surface sombre,{'\n'}PixelScan la détecte et la prend tout seul.
+              </T>
+            </View>
+          ) : (
+            <T v="petit" style={{ textAlign: 'center', marginTop: 40 }}>Aucun document ne correspond.</T>
+          )
+        }
+        renderItem={({ item }) => (
+          <Pressable onPress={() => ouvrirDoc(item.id)} style={({ pressed }) => [{ width: larg }, pressed && { opacity: 0.75, transform: [{ scale: 0.98 }] }]}>
+            <View style={[s.carte, { height: larg * 1.3 }]}>
+              <Image source={fichier(item.pages[0]?.miniature ?? '')} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.id} transition={150} />
+              {item.pages.length > 1 && (
+                <View style={s.badge}>
+                  <Ionicons name="copy-outline" size={12} color={c.texte} />
+                  <T style={s.badgeTexte}>{item.pages.length}</T>
+                </View>
+              )}
+              <Rond nom="ellipsis-horizontal" taille={18} variante="verre" onPress={() => setMenu(item)} style={s.plus} />
+            </View>
+            <T style={s.nom} numberOfLines={1}>{item.nom}</T>
+            <T v="petit">{dateCourte(item.cree)}</T>
+          </Pressable>
+        )}
+      />
+
+      <LinearGradient colors={['rgba(11,12,16,0)', c.fond]} style={[s.dock, { paddingBottom: ins.bottom + 16 }]} pointerEvents="box-none">
+        <Pressable
+          onPress={async () => { if (await depuisGalerie('nouveau')) router.push('/recadrage'); }}
+          style={({ pressed }) => [s.galerie, pressed && { opacity: 0.7 }]}
+        >
+          <Ionicons name="images-outline" size={24} color={c.texte} />
+        </Pressable>
+        <Pressable onPress={() => scanner('nouveau')} style={({ pressed }) => [s.scanner, pressed && { transform: [{ scale: 0.97 }] }]}>
+          <LinearGradient colors={degradeAccent} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.scannerFond}>
+            <Ionicons name="scan" size={26} color={c.texte} />
+            <T style={s.scannerTexte}>Scanner</T>
+          </LinearGradient>
+        </Pressable>
+      </LinearGradient>
+
+      <Feuille visible={choixTri} onFermer={() => setChoixTri(false)} titre="Trier par">
+        {TRIS.map((t) => (
+          <LigneMenu
+            key={t.id}
+            icone={t.id === tri ? 'checkmark-circle' : 'ellipse-outline'}
+            texte={{ recent: 'Les plus récents', ancien: 'Les plus anciens', nom: 'Nom (A → Z)' }[t.id]}
+            onPress={() => { setTri(t.id); setChoixTri(false); }}
           />
-        </View>
-      </Modal>
+        ))}
+      </Feuille>
+
+      <MenuDoc doc={menu} onFermer={() => setMenu(undefined)} />
     </View>
   );
 }
 
 const s = StyleSheet.create({
   plein: { flex: 1, backgroundColor: c.fond },
-  centre: { alignItems: 'center', justifyContent: 'center', gap: 16 },
-  texte: { color: c.texte, fontSize: 16 },
-  bouton: { backgroundColor: c.bleu, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12 },
-  barre: { backgroundColor: c.barre, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 8, gap: 4 },
-  icone: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
-  mode: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, height: 52 },
-  modeTexte: { color: c.texte, fontSize: 20 },
-  toast: {
-    position: 'absolute', top: 40, alignSelf: 'center', backgroundColor: 'rgba(40,40,40,0.9)',
-    paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10,
-  },
-  toastTexte: { color: c.texte, fontSize: 16 },
-  bas: { backgroundColor: c.barre, paddingTop: 16, paddingBottom: 28, gap: 14 },
-  multi: { color: c.bleu, fontSize: 18, alignSelf: 'center', fontWeight: '500' },
-  ligne: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
-  cote: { width: 80, alignItems: 'center' },
-  declencheur: { width: 84, height: 84, borderRadius: 42, borderWidth: 4, borderColor: c.texte, alignItems: 'center', justifyContent: 'center' },
-  declencheurInterieur: { width: 68, height: 68, borderRadius: 34, backgroundColor: c.texte },
-  vignette: { width: 56, height: 72 },
-  vignetteImg: { width: 56, height: 72, borderRadius: 4, borderWidth: 2, borderColor: c.texte },
-  compteur: {
-    position: 'absolute', right: -10, top: -10, minWidth: 24, height: 24, borderRadius: 12,
-    backgroundColor: c.bleu, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4,
-  },
-  compteurTexte: { color: c.texte, fontSize: 13, fontWeight: '700' },
-  barreRevue: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 12 },
-  titre: { color: c.texte, fontSize: 18, fontWeight: '600' },
-  legende: { color: c.gris, fontSize: 13 },
-  revueImg: { flex: 1, aspectRatio: 0.75, backgroundColor: c.carte, borderRadius: 4 },
+  tete: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 4 },
+  marque: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 22 },
+  logo: { width: 30, height: 30, borderRadius: 9 },
+  outils: { flexDirection: 'row', gap: 10, marginTop: 20 },
+  recherche: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.surface, borderRadius: r.moyen, paddingLeft: 14, height: 48, borderWidth: 1, borderColor: c.ligne },
+  champ: { flex: 1, color: c.texte, fontFamily: f.normal, fontSize: 16, paddingVertical: 0 },
+  puce: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.surface, borderRadius: r.moyen, paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: c.ligne },
+  puceTexte: { fontFamily: f.demi, fontSize: 14 },
+  carte: { borderRadius: r.moyen, overflow: 'hidden', backgroundColor: c.surface2, borderWidth: 1, borderColor: c.ligne, marginBottom: 10 },
+  badge: { position: 'absolute', left: 8, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(11,12,16,0.75)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 },
+  badgeTexte: { fontFamily: f.demi, fontSize: 12 },
+  plus: { position: 'absolute', top: 8, right: 8, width: 36, height: 36 },
+  nom: { fontFamily: f.demi, fontSize: 15, marginBottom: 2 },
+  vide: { alignItems: 'center', gap: 12, marginTop: 70, paddingHorizontal: 30 },
+  videHalo: { width: 150, height: 150, borderRadius: 75, backgroundColor: 'rgba(98,116,255,0.12)', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  videLogo: { width: 96, height: 96, borderRadius: 26 },
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 40, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 12 },
+  galerie: { width: 60, height: 60, borderRadius: 30, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.ligne, alignItems: 'center', justifyContent: 'center' },
+  scanner: { borderRadius: 30, overflow: 'hidden', elevation: 10, shadowColor: c.accent },
+  scannerFond: { height: 60, paddingHorizontal: 34, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  scannerTexte: { fontFamily: f.demi, fontSize: 17 },
 });

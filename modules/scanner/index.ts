@@ -4,6 +4,7 @@ import type { NativeSyntheticEvent, ViewProps } from 'react-native';
 
 /** Coins normalisés (0..1) : haut-gauche, haut-droit, bas-droit, bas-gauche. */
 export type Coins = [number, number, number, number, number, number, number, number];
+export type Filtre = 'original' | 'auto' | 'parfait' | 'lumiere';
 
 export type Detection = { found: boolean; stable: boolean; waiting?: boolean; capturing?: boolean; error?: string };
 export type Prise = {
@@ -27,8 +28,23 @@ type Props = ViewProps & {
 };
 
 type ScannerNative = {
+  dossier(): string;
   requestPermission(): Promise<{ granted: boolean; canAskAgain: boolean }>;
-  warp(uri: string, corners: Coins): Promise<{ uri: string; width: number; height: number }>;
+  lireTexte(chemin: string): Promise<string | null>;
+  ecrireTexte(chemin: string, texte: string): Promise<boolean>;
+  supprimer(chemin: string): Promise<boolean>;
+  deplacer(src: string, dest: string): Promise<string>;
+  importer(uri: string, dest: string): Promise<[number, number]>;
+  detecter(chemin: string): Promise<Coins | null>;
+  tourner(src: string, deg: number, dest: string): Promise<string>;
+  rendre(
+    src: string, coins: Coins | null, filtre: Filtre, luminosite: number, contraste: number,
+    maxCote: number, dest: string, qualite: number,
+  ): Promise<[number, number]>;
+  compresser(src: string, maxCote: number, qualite: number, dest: string): Promise<string>;
+  pdf(pages: string[], dest: string, maxCote: number, qualite: number): Promise<number>;
+  partager(chemins: string[], mime: string, titre: string): void;
+  enregistrer(chemin: string, nom: string, mime: string): Promise<string>;
 };
 
 export const Scanner = requireNativeModule<ScannerNative>('Scanner');

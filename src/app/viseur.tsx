@@ -1,0 +1,173 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Animated, BackHandler, Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Scanner, ScannerView, type Detection, type Prise, type ScannerViewRef } from '../../modules/scanner';
+import { Bouton, Rond, T } from '../components/ui';
+import { COINS_PLEINS, setBrouillon, useBrouillon } from '../lib/brouillon';
+import { fichier, nouvelId } from '../lib/docs';
+import { depuisGalerie } from '../lib/scan';
+import { c, f } from '../theme';
+
+export default function Viseur() {
+  const ins = useSafeAreaInsets();
+  const ref = useRef<ScannerViewRef>(null);
+  const b = useBrouillon();
+  const [autorise, setAutorise] = useState<boolean | null>(null);
+  const [torche, setTorche] = useState(false);
+  const [auto, setAuto] = useState(true);
+  const [det, setDet] = useState<Detection>({ found: false, stable: false });
+  const flash = useRef(new Animated.Value(0)).current;
+  const saut = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    Scanner.requestPermission().then((r) => setAutorise(r.granted));
+  }, []);
+
+  const quitter = () => {
+    if (b.pages.length === 0) { router.back(); return true; }
+    Alert.alert('Abandonner ce scan ?', `${b.pages.length} page(s) prise(s) seront perdues.`, [
+      { text: 'Continuer', style: 'cancel' },
+      { text: 'Abandonner', style: 'destructive', onPress: () => { setBrouillon((x) => ({ ...x, pages: [] })); router.back(); } },
+    ]);
+    return true;
+  };
+
+  useEffect(() => {
+    const h = BackHandler.addEventListener('hardwareBackPress', quitter);
+    return () => h.remove();
+  });
+
+  const surPrise = (p: Prise) => {
+    if (!p.uri) return;
+    flash.setValue(0.9);
+    Animated.timing(flash, { toValue: 0, duration: 280, useNativeDriver: true }).start();
+    saut.setValue(0.6);
+    Animated.spring(saut, { toValue: 1, useNativeDriver: true, friction: 4 }).start();
+    const coins = p.detected && p.corners ? p.corners : null;
+    setBrouillon((x) => ({
+      ...x,
+      pages: [...x.pages, {
+        id: nouvelId(), source: p.uri!, largeur: p.width ?? 0, hauteur: p.height ?? 0,
+        coins: coins ?? COINS_PLEINS, detectes: coins,
+      }],
+    }));
+  };
+
+  const consigne = det.capturing
+    ? 'Capture…'
+    : !det.found
+      ? 'Cadrez la feuille'
+      : det.waiting
+        ? 'Tournez la page'
+        : auto ? 'Ne bougez plus…' : 'Document détecté';
+  const bon = det.found && !det.waiting;
+
+  const derniere = b.pages[b.pages.length - 1];
+
+  if (autorise === false) {
+    return (
+      <View style={[s.plein, s.centre, { padding: 30 }]}>
+        <Ionicons name="camera-outline" size={48} color={c.accent} />
+        <T v="sous" style={{ textAlign: 'center' }}>Accès à l'appareil photo</T>
+        <T v="petit" style={{ textAlign: 'center', fontSize: 15 }}>PixelScan en a besoin pour scanner. Rien ne quitte le téléphone.</T>
+        <Bouton texte="Autoriser" onPress={() => Scanner.requestPermission().then((r) => setAutorise(r.granted))} style={{ alignSelf: 'stretch', marginTop: 10 }} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={s.plein}>
+      {autorise && (
+        <ScannerView
+          ref={ref}
+          style={StyleSheet.absoluteFill}
+          torch={torche}
+          autoCapture={auto}
+          onDetection={(e) => setDet(e.nativeEvent)}
+          onCapture={(e) => surPrise(e.nativeEvent)}
+        />
+      )}
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#fff', opacity: flash }]} />
+
+      <LinearGradient colors={['rgba(0,0,0,0.55)', 'rgba(0,0,0,0)']} style={[s.haut, { paddingTop: ins.top + 8 }]}>
+        <Rond nom="close" variante="verre" onPress={quitter} />
+        <View style={[s.consigne, bon && { backgroundColor: 'rgba(124,243,208,0.18)', borderColor: 'rgba(124,243,208,0.5)' }]}>
+          <View style={[s.point, { backgroundColor: bon ? c.menthe : c.doux }]} />
+          <T style={s.consigneTexte}>{consigne}</T>
+        </View>
+        <Rond nom={torche ? 'flash' : 'flash-off-outline'} variante="verre" onPress={() => setTorche((t) => !t)} couleur={torche ? c.menthe : c.texte} />
+      </LinearGradient>
+
+      <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.7)']} style={[s.bas, { paddingBottom: ins.bottom + 22 }]}>
+        <View style={s.modes}>
+          {(['Auto', 'Manuel'] as const).map((m) => {
+            const actif = (m === 'Auto') === auto;
+            return (
+              <Pressable key={m} onPress={() => setAuto(m === 'Auto')} style={[s.mode, actif && s.modeActif]}>
+                <T style={[s.modeTexte, actif && { color: c.fond }]}>{m}</T>
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={s.ligne}>
+          <Pressable
+            style={s.cote}
+            onPress={async () => { if (await depuisGalerie(b.mode, b.docId, true)) router.replace('/recadrage'); }}
+          >
+            <View style={s.galerie}><Ionicons name="images-outline" size={24} color={c.texte} /></View>
+          </Pressable>
+          <Pressable onPress={() => ref.current?.capture()} style={({ pressed }) => [s.declencheur, pressed && { transform: [{ scale: 0.94 }] }]}>
+            <View style={[s.declencheurInterieur, bon && { backgroundColor: c.menthe }]} />
+          </Pressable>
+          <View style={s.cote}>
+            {derniere ? (
+              <Pressable onPress={() => router.replace('/recadrage')}>
+                <Animated.View style={{ transform: [{ scale: saut }] }}>
+                  <View style={[s.pile, { transform: [{ rotate: '-8deg' }] }]} />
+                  <Image source={fichier(derniere.source)} style={s.vignette} contentFit="cover" />
+                  <View style={s.compteur}><T style={s.compteurTexte}>{b.pages.length}</T></View>
+                </Animated.View>
+                <View style={s.suivant}><T style={s.suivantTexte}>Suivant</T><Ionicons name="arrow-forward" size={14} color={c.fond} /></View>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      </LinearGradient>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  plein: { flex: 1, backgroundColor: '#000' },
+  centre: { alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: c.fond },
+  haut: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 30 },
+  consigne: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, height: 40, borderRadius: 20,
+    backgroundColor: 'rgba(20,22,28,0.6)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+  },
+  point: { width: 8, height: 8, borderRadius: 4 },
+  consigneTexte: { fontFamily: f.demi, fontSize: 14.5 },
+  bas: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 60, gap: 22 },
+  modes: { flexDirection: 'row', alignSelf: 'center', backgroundColor: 'rgba(20,22,28,0.6)', borderRadius: 20, padding: 3 },
+  mode: { paddingHorizontal: 18, height: 34, borderRadius: 17, justifyContent: 'center' },
+  modeActif: { backgroundColor: c.texte },
+  modeTexte: { fontFamily: f.demi, fontSize: 13.5 },
+  ligne: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
+  cote: { width: 100, alignItems: 'center' },
+  galerie: { width: 54, height: 54, borderRadius: 27, backgroundColor: 'rgba(20,22,28,0.6)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
+  declencheur: { width: 82, height: 82, borderRadius: 41, borderWidth: 4, borderColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center' },
+  declencheurInterieur: { width: 64, height: 64, borderRadius: 32, backgroundColor: c.texte },
+  pile: { position: 'absolute', width: 50, height: 66, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.35)' },
+  vignette: { width: 50, height: 66, borderRadius: 8, borderWidth: 2, borderColor: c.texte },
+  compteur: {
+    position: 'absolute', right: -9, top: -9, minWidth: 24, height: 24, borderRadius: 12,
+    backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5,
+  },
+  compteurTexte: { fontFamily: f.gras, fontSize: 12.5 },
+  suivant: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: c.menthe, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3, marginTop: 8, alignSelf: 'center' },
+  suivantTexte: { fontFamily: f.demi, fontSize: 12, color: c.fond },
+});

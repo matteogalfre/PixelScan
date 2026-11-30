@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.os.SystemClock
+import android.util.Log
 import android.util.Size
 import android.widget.FrameLayout
 import androidx.camera.core.Camera
@@ -25,6 +26,8 @@ import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import org.opencv.core.CvType
 import org.opencv.core.Mat
+import org.opencv.imgproc.Imgproc
+import org.opencv.core.Size as CvSize
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.ExecutorService
@@ -102,7 +105,7 @@ class ScannerView(context: Context, appContext: AppContext) : ExpoView(context, 
         .setResolutionSelector(
           ResolutionSelector.Builder()
             .setAspectRatioStrategy(format43)
-            .setResolutionStrategy(ResolutionStrategy(Size(960, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+            .setResolutionStrategy(ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
             .build()
         )
         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -130,27 +133,42 @@ class ScannerView(context: Context, appContext: AppContext) : ExpoView(context, 
 
   // ---------- analyse en direct ----------
 
+  private var octets = ByteArray(0)
+  private var nbImages = 0
+  private var cumulMs = 0L
+
   private fun analyser(image: ImageProxy) {
+    val debut = SystemClock.elapsedRealtime()
     try {
       val plan = image.planes[0]
       val w = image.width
       val h = image.height
       val buf = plan.buffer
       val pas = plan.rowStride
-      val octets = ByteArray(w * h)
+      if (octets.size != w * h) octets = ByteArray(w * h)
       if (pas == w) buf.get(octets, 0, w * h)
       else for (y in 0 until h) { buf.position(y * pas); buf.get(octets, y * w, w) }
       val brut = Mat(h, w, CvType.CV_8UC1)
       brut.put(0, 0, octets)
-      val droit = Detecteur.tourner(brut, image.imageInfo.rotationDegrees)
+      // réduire d'abord, tourner ensuite : la rotation porte sur 4 fois moins de pixels
+      val s = 560.0 / max(w, h)
+      val petit = Mat()
+      Imgproc.resize(brut, petit, CvSize(w * s, h * s), 0.0, 0.0, Imgproc.INTER_AREA)
+      brut.release()
+      val droit = Detecteur.tourner(petit, image.imageInfo.rotationDegrees)
       imageW = droit.cols(); imageH = droit.rows()
       val trouve = Detecteur.detecter(droit)
-      if (droit !== brut) droit.release()
-      brut.release()
+      if (droit !== petit) droit.release()
+      petit.release()
       suivre(trouve)
     } catch (_: Throwable) {
     } finally {
       image.close()
+      cumulMs += SystemClock.elapsedRealtime() - debut
+      if (++nbImages % 60 == 0) {
+        Log.d("PixelScan", "analyse : ${cumulMs / 60} ms par image")
+        cumulMs = 0
+      }
     }
   }
 
@@ -165,13 +183,17 @@ class ScannerView(context: Context, appContext: AppContext) : ExpoView(context, 
     val precedent = coins
     if (trouve != null) {
       derniereVue = maintenant
-      if (precedent == null || ecart(precedent, trouve) > 0.12f) {
-        coins = trouve
-        depuisStable = maintenant
-      } else {
-        val lisse = FloatArray(8) { precedent[it] * 0.5f + trouve[it] * 0.5f }
-        if (ecart(precedent, trouve) > 0.02f) depuisStable = maintenant
-        coins = lisse
+      val d = if (precedent == null) 1f else ecart(precedent, trouve)
+      when {
+        // grand saut : nouvelle feuille, on suit tout de suite
+        precedent == null || d > 0.08f -> { coins = trouve; depuisStable = maintenant }
+        // micro-tremblement : on garde la position, le cadre ne frétille pas
+        d < 0.006f -> {}
+        // mouvement réel : on suit presque entièrement (peu de retard)
+        else -> {
+          coins = FloatArray(8) { precedent[it] * 0.25f + trouve[it] * 0.75f }
+          if (d > 0.015f) depuisStable = maintenant
+        }
       }
     } else if (maintenant - derniereVue > 350) {
       coins = null

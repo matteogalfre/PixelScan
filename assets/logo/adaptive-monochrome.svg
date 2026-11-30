@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="fond" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7A8CFF"/>
+      <stop offset="0.55" stop-color="#4C5CF7"/>
+      <stop offset="1" stop-color="#2F2FD6"/>
+    </linearGradient>
+    <linearGradient id="trait" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7CF3D0" stop-opacity="0"/>
+      <stop offset="0.18" stop-color="#7CF3D0"/>
+      <stop offset="0.82" stop-color="#7CF3D0"/>
+      <stop offset="1" stop-color="#7CF3D0" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="voile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7CF3D0" stop-opacity="0"/>
+      <stop offset="1" stop-color="#7CF3D0" stop-opacity="0.35"/>
+    </linearGradient>
+    <filter id="lueur" x="-20%" y="-300%" width="140%" height="700%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <clipPath id="page">
+      <path d="M-176 -236 Q-176 -248 -164 -248 H68 V-188 H128 V-128 H188 V236 Q188 248 176 248 H-164 Q-176 248 -176 236 Z"/>
+    </clipPath>
+  </defs>
+  
+  <g transform="translate(506 512) scale(0.6)">
+    <!-- équerres du viseur -->
+    <g fill="none" stroke="#FFFFFF" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" opacity="0.9">
+      <path d="M-300 -180 V-316 H-164"/>
+      <path d="M324 -180 V-316 H188"/>
+      <path d="M-300 180 V316 H-164"/>
+      <path d="M324 180 V316 H188"/>
+    </g>
+    <!-- la page, coin en escalier de pixels -->
+    <path d="M-176 -236 Q-176 -248 -164 -248 H68 V-188 H128 V-128 H188 V236 Q188 248 176 248 H-164 Q-176 248 -176 236 Z" fill="#FFFFFF"/>
+    <!-- pixels qui s'envolent du coin -->
+    <rect x="128" y="-248" width="60" height="60" rx="8" fill="#FFFFFF" opacity="0.55"/>
+    <rect x="206" y="-262" width="40" height="40" rx="7" fill="#FFFFFF" opacity="0.35"/>
+    <rect x="236" y="-196" width="32" height="32" rx="6" fill="#FFF"/>
+    <!-- lignes de texte -->
+    <g fill="#000">
+      <rect x="-116" y="-160" width="150" height="28" rx="14"/>
+      <rect x="-116" y="-96" width="244" height="28" rx="14"/>
+      <rect x="-116" y="104" width="244" height="28" rx="14"/>
+      <rect x="-116" y="168" width="170" height="28" rx="14"/>
+    </g>
+    <!-- zone déjà balayée -->
+    <rect x="-176" y="-60" width="364" height="76" fill="none" clip-path="url(#page)"/>
+    <!-- ligne de scan -->
+    <rect x="-262" y="-4" width="536" height="44" rx="22" fill="none"/>
+    <rect x="-262" y="6" width="536" height="22" rx="11" fill="#000"/>
+  </g>
+</svg>

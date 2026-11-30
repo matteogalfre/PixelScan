@@ -1,0 +1,81 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Export } from '../components/Export';
+import { Entete, T, type Icone } from '../components/ui';
+import { setBrouillon, type Brouillon } from '../lib/brouillon';
+import { fichier, supprimerPage, useDoc } from '../lib/docs';
+import { c, f, r } from '../theme';
+
+/** Une page d'un document : retoucher le recadrage, le rendu, la partager ou la supprimer. */
+export default function PageEcran() {
+  const { doc: docId, page: pageId } = useLocalSearchParams<{ doc: string; page: string }>();
+  const doc = useDoc(docId);
+  const ins = useSafeAreaInsets();
+  const [exporter, setExporter] = useState<'partager' | null>(null);
+  const index = doc?.pages.findIndex((p) => p.id === pageId) ?? -1;
+  const page = doc?.pages[index];
+
+  if (!doc || !page) return <View style={s.plein} />;
+
+  const retoucher = (ecran: '/recadrage' | '/filtres') => {
+    const b: Brouillon = {
+      mode: 'edition', docId: doc.id, pageId: page.id,
+      filtre: page.filtre, luminosite: page.luminosite, contraste: page.contraste,
+      pages: [{ id: page.id, source: page.source, largeur: page.largeur, hauteur: page.hauteur, coins: page.coins, detectes: page.coins }],
+    };
+    setBrouillon(b);
+    router.push(ecran);
+  };
+
+  const supprimer = () => {
+    const derniere = doc.pages.length === 1;
+    Alert.alert(
+      'Supprimer cette page ?',
+      derniere ? "C'est la seule page : le document entier sera supprimé." : `La page ${index + 1} sera retirée du document.`,
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Supprimer', style: 'destructive',
+          onPress: async () => { await supprimerPage(doc.id, page.id); if (derniere) router.dismissAll(); else router.back(); },
+        },
+      ],
+    );
+  };
+
+  return (
+    <View style={s.plein}>
+      <Entete titre={`Page ${index + 1}`} sousTitre={doc.nom} onRetour={() => router.back()} />
+      <View style={s.scene}>
+        <Image source={fichier(page.rendu)} style={{ flex: 1 }} contentFit="contain" transition={120} />
+      </View>
+      <View style={[s.barre, { marginBottom: ins.bottom + 16 }]}>
+        <Outil icone="crop-outline" texte="Recadrer" onPress={() => retoucher('/recadrage')} />
+        <Outil icone="color-wand-outline" texte="Rendu" onPress={() => retoucher('/filtres')} />
+        <Outil icone="share-social-outline" texte="Partager" onPress={() => setExporter('partager')} />
+        <Outil icone="trash-outline" texte="Supprimer" onPress={supprimer} danger />
+      </View>
+      <Export doc={doc} action={exporter} pages={[page.id]} onFermer={() => setExporter(null)} />
+    </View>
+  );
+}
+
+function Outil({ icone, texte, onPress, danger }: { icone: Icone; texte: string; onPress: () => void; danger?: boolean }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [s.outil, pressed && { backgroundColor: c.surface2 }]}>
+      <Ionicons name={icone} size={23} color={danger ? c.danger : c.texte} />
+      <T style={[s.outilTexte, danger && { color: c.danger }]}>{texte}</T>
+    </Pressable>
+  );
+}
+
+const s = StyleSheet.create({
+  plein: { flex: 1, backgroundColor: c.fond },
+  scene: { flex: 1, padding: 16 },
+  barre: { flexDirection: 'row', marginHorizontal: 16, backgroundColor: c.surface, borderRadius: r.grand, padding: 6, borderWidth: 1, borderColor: c.ligne },
+  outil: { flex: 1, alignItems: 'center', gap: 5, paddingVertical: 10, borderRadius: r.moyen + 4 },
+  outilTexte: { fontFamily: f.moyen, fontSize: 12.5 },
+});
