@@ -17,6 +17,9 @@ export type Prise = {
   error?: string;
 };
 
+/** Fichier reçu par « Partager → PixelScan ». */
+export type Fichier = { uri: string; nom: string; mime: string };
+
 export type ScannerViewRef = { capture(): Promise<void> };
 
 type Props = ViewProps & {
@@ -46,6 +49,8 @@ type ScannerNative = {
   importerPdf(uri: string, dossier: string, cote: number): Promise<{ chemin: string; largeur: number; hauteur: number }[]>;
   composerCarte(recto: string, verso: string, dest: string): Promise<string>;
   partager(chemins: string[], mime: string, titre: string): void;
+  partageRecu(): Fichier[];
+  addListener(evt: 'onPartage', f: (e: { fichiers: Fichier[] }) => void): { remove(): void };
   enregistrer(chemin: string, nom: string, mime: string): Promise<string>;
 };
 

@@ -9,6 +9,7 @@ import * as SystemUI from 'expo-system-ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { Scanner } from '../../modules/scanner';
+import { Partages } from '../components/Partages';
 import { Bouton, T } from '../components/ui';
 import { chargerDocs, RACINE } from '../lib/docs';
 import { c } from '../theme';
@@ -69,6 +70,7 @@ export default function Layout() {
     <>
       <StatusBar style="light" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.fond }, animation: 'fade_from_bottom' }} />
+      <Partages actif={!verrouille} />
       {verrouille && (
         <View style={[StyleSheet.absoluteFill, s.verrou]}>
           <View style={s.halo}>

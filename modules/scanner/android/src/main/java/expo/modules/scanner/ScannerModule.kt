@@ -2,6 +2,9 @@ package expo.modules.scanner
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import expo.modules.interfaces.permissions.Permissions
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
@@ -17,6 +20,25 @@ class ScannerModule : Module() {
     OnCreate {
       Detecteur.init()
       appContext.reactContext?.let { Segmenteur.init(it) }
+    }
+
+    Events("onPartage")
+
+    // Partage reçu (« Partager → PixelScan ») pendant que l'app tourne déjà
+    OnNewIntent { intent ->
+      val f = fichiersPartages(intent)
+      if (f.isNotEmpty()) {
+        appContext.currentActivity?.intent = intent
+        sendEvent("onPartage", mapOf("fichiers" to f))
+      }
+    }
+
+    /** Fichiers partagés vers l'app au lancement (puis oubliés, pour ne pas les réimporter). */
+    Function("partageRecu") {
+      val a = appContext.currentActivity ?: return@Function emptyList<Map<String, String>>()
+      val f = fichiersPartages(a.intent)
+      if (f.isNotEmpty()) a.intent = Intent(Intent.ACTION_MAIN)
+      f
     }
 
     /** Dossier privé de l'app où vivent les documents. */
@@ -121,6 +143,33 @@ class ScannerModule : Module() {
       Prop("torch") { view: ScannerView, on: Boolean -> view.setTorch(on) }
       Prop("autoCapture") { view: ScannerView, on: Boolean -> view.autoCapture = on }
       AsyncFunction("capture") { view: ScannerView -> view.capture() }
+    }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun fichiersPartages(intent: Intent?): List<Map<String, String>> {
+    if (intent == null) return emptyList()
+    val uris: List<Uri> = when (intent.action) {
+      Intent.ACTION_SEND -> listOfNotNull(
+        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        else intent.getParcelableExtra(Intent.EXTRA_STREAM)
+      )
+      Intent.ACTION_SEND_MULTIPLE ->
+        (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        else intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)) ?: emptyList()
+      Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+      else -> emptyList()
+    }
+    return uris.map { u ->
+      var nom = u.lastPathSegment ?: "Document"
+      var mime = ctx.contentResolver.getType(u) ?: intent.type ?: ""
+      try {
+        ctx.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+          if (c.moveToFirst()) c.getString(0)?.let { nom = it }
+        }
+      } catch (_: Throwable) {}
+      if (mime.isEmpty() && nom.endsWith(".pdf", true)) mime = "application/pdf"
+      mapOf("uri" to u.toString(), "nom" to nom, "mime" to mime)
     }
   }
 }

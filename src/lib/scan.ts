@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { ToastAndroid } from 'react-native';
 import { Scanner } from '../../modules/scanner';
 import { COINS_PLEINS, nouveauBrouillon, setBrouillon, type Brouillon, type PageBrouillon } from './brouillon';
-import { creerDoc, majDoc, nouvelId, rangerSource, rendrePage, type Page } from './docs';
+import { creerDoc, majDoc, nouvelId, pageTelleQuelle, rangerSource, type Page } from './docs';
 
 export const CACHE = `${Scanner.dossier()}/../brouillon`;
 
@@ -32,35 +32,76 @@ export async function depuisGalerie(mode: Brouillon['mode'] = 'nouveau', docId?:
   return true;
 }
 
-/**
- * Importe un PDF : chaque page devient une page PixelScan (sans recadrage ni filtre).
- * Sans docId, crée un document nommé d'après le fichier ; rend son id.
- */
-export async function depuisPdf(docId?: string, onAvance?: (texte: string) => void): Promise<string | null> {
-  const r = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: false, multiple: false });
-  if (r.canceled || !r.assets?.[0]) return null;
-  const a = r.assets[0];
-  onAvance?.('Lecture du PDF…');
-  let rendues;
-  try {
-    rendues = await Scanner.importerPdf(a.uri, CACHE, 2400);
-  } catch (e) {
-    ToastAndroid.show(`PDF illisible (${(e as Error).message})`, ToastAndroid.LONG);
-    return null;
-  }
-  const id = docId ?? nouvelId();
+/** Rend les pages d'un PDF et les range dans le document `id`. */
+async function pagesDuPdf(uri: string, id: string, avance?: (n: number, total: number) => void): Promise<Page[]> {
+  const rendues = await Scanner.importerPdf(uri, CACHE, 2200);
   const pages: Page[] = [];
   for (let n = 0; n < rendues.length; n++) {
-    onAvance?.(`Page ${n + 1} sur ${rendues.length}…`);
+    avance?.(n + 1, rendues.length);
     const p = rendues[n];
     const pageId = nouvelId();
     const source = await rangerSource(id, pageId, p.chemin);
-    pages.push(await rendrePage(id, {
-      id: pageId, source, largeur: p.largeur, hauteur: p.hauteur, coins: null,
-      filtre: 'original', luminosite: 0, contraste: 0,
-    }));
+    pages.push(await pageTelleQuelle(id, { id: pageId, source, largeur: p.largeur, hauteur: p.hauteur }));
   }
-  if (docId) await majDoc(docId, (d) => ({ ...d, pages: [...d.pages, ...pages] }));
-  else await creerDoc((a.name ?? 'Document').replace(/\.pdf$/i, ''), pages, id);
-  return id;
+  return pages;
+}
+
+/**
+ * Importe des PDF : chaque page devient une page PixelScan (sans recadrage ni filtre).
+ * Avec docId : toutes les pages vont à la fin de ce document.
+ * Sans docId : un document par PDF, nommé d'après le fichier. Rend l'id du dernier document créé.
+ */
+export async function importerPdfs(fichiers: { uri: string; nom: string }[], docId?: string, onAvance?: (texte: string) => void) {
+  let dernier: string | null = null;
+  let echecs = 0;
+  for (let k = 0; k < fichiers.length; k++) {
+    const nom = fichiers[k].nom.replace(/\.pdf$/i, '');
+    const prefixe = fichiers.length > 1 ? `${k + 1}/${fichiers.length} · ${nom}\n` : '';
+    const id = docId ?? nouvelId();
+    try {
+      onAvance?.(`${prefixe}Lecture…`);
+      const pages = await pagesDuPdf(fichiers[k].uri, id, (n, t) => onAvance?.(`${prefixe}Page ${n} sur ${t}`));
+      if (pages.length === 0) continue;
+      if (docId) await majDoc(docId, (d) => ({ ...d, pages: [...d.pages, ...pages] }));
+      else await creerDoc(nom, pages, id, dateDuNom(nom));
+      dernier = id;
+    } catch {
+      echecs++;
+    }
+  }
+  Scanner.supprimer(CACHE);
+  if (echecs) ToastAndroid.show(`${echecs} PDF illisible(s), ignoré(s)`, ToastAndroid.LONG);
+  else if (fichiers.length > 1) ToastAndroid.show(`${fichiers.length} PDF importés`, ToastAndroid.SHORT);
+  return { dernier, nombre: fichiers.length - echecs };
+}
+
+/** Choisit un ou plusieurs PDF et les importe. */
+export async function depuisPdf(docId?: string, onAvance?: (texte: string) => void): Promise<string | null> {
+  const r = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: false, multiple: true });
+  if (r.canceled || !r.assets?.length) return null;
+  const { dernier } = await importerPdfs(r.assets.map((a) => ({ uri: a.uri, nom: a.name ?? 'Document' })), docId, onAvance);
+  return r.assets.length > 1 && !docId ? null : dernier;
+}
+
+/** Images partagées vers l'app : elles passent par le recadrage comme un scan. */
+export async function imagesPartagees(uris: string[]) {
+  nouveauBrouillon('nouveau');
+  const pages: PageBrouillon[] = [];
+  for (const uri of uris) {
+    const id = nouvelId();
+    const dest = `${CACHE}/g_${id}.jpg`;
+    const [largeur, hauteur] = await Scanner.importer(uri, dest);
+    const detectes = await Scanner.detecter(dest);
+    pages.push({ id, source: dest, largeur, hauteur, coins: detectes ?? COINS_PLEINS, detectes });
+  }
+  setBrouillon((b) => ({ ...b, pages }));
+  router.push('/recadrage');
+}
+
+/** « TapScanner 28-09-2026-08:28 » ou « Scan 28-09-2026 08h28 » → date d'origine du scan. */
+export function dateDuNom(nom: string): number | undefined {
+  const m = nom.match(/(\d{2})-(\d{2})-(\d{4})[ -](\d{2})[:꞉h](\d{2})/);
+  if (!m) return undefined;
+  const t = new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]).getTime();
+  return Number.isNaN(t) ? undefined : t;
 }

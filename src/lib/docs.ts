@@ -72,6 +72,13 @@ export async function rendrePage(docId: string, p: Omit<Page, 'rendu' | 'miniatu
   return { ...p, rendu, miniature };
 }
 
+/** Page venue d'un PDF : pas de recadrage ni de filtre, le rendu est la source elle-même. */
+export async function pageTelleQuelle(docId: string, p: Omit<Page, 'rendu' | 'miniature' | 'coins' | 'filtre' | 'luminosite' | 'contraste'>): Promise<Page> {
+  const miniature = `${RACINE}/${docId}/m_${p.id}_${Date.now().toString(36)}.jpg`;
+  await Scanner.compresser(p.source, 500, 80, miniature);
+  return { ...p, coins: null, filtre: 'original', luminosite: 0, contraste: 0, rendu: p.source, miniature };
+}
+
 /** Range la photo d'origine dans le dossier du document (si elle n'y est pas déjà). */
 export async function rangerSource(docId: string, pageId: string, source: string): Promise<string> {
   const dest = `${RACINE}/${docId}/s_${pageId}.jpg`;
@@ -81,8 +88,8 @@ export async function rangerSource(docId: string, pageId: string, source: string
 
 // ---------- opérations ----------
 
-export async function creerDoc(nom: string, pages: Page[], id = nouvelId()): Promise<Doc> {
-  const d: Doc = { id, nom, cree: Date.now(), modifie: Date.now(), pages };
+export async function creerDoc(nom: string, pages: Page[], id = nouvelId(), cree = Date.now()): Promise<Doc> {
+  const d: Doc = { id, nom, cree, modifie: Date.now(), pages };
   await sauver([d, ...docs]);
   return d;
 }
