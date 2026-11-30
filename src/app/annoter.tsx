@@ -53,11 +53,11 @@ export default function Annoter() {
       if (doigts.length < 2 || !cible || !rr.w) return;
       if (!pinceZone.current) {
         const b = boites.current[cible.id] ?? { w: 0, h: 0 };
-        pinceZone.current = { d0: ecart(doigts), a: cible, bw: b.w / rr.w, bh: b.h / rr.h };
+        pinceZone.current = nouvellePince(doigts, cible, b.w / rr.w, b.h / rr.h);
         geste2.current.memoriser();
         geste2.current.choisir(cible.id);
       }
-      geste2.current.maj(cible.id, pincer(pinceZone.current, ecart(doigts) / Math.max(1, pinceZone.current.d0)), false);
+      geste2.current.maj(cible.id, suivrePince(pinceZone.current, doigts), false);
     },
     onPanResponderRelease: () => { pinceZone.current = null; },
     onPanResponderTerminate: () => { pinceZone.current = null; },
@@ -143,7 +143,7 @@ export default function Annoter() {
       <Entete
         icone="close"
         onRetour={() => router.back()}
-        titre="Signer et annoter"
+        titre="Annoter"
         sousTitre={doc.pages.length > 1 ? `Page ${i + 1} sur ${doc.pages.length}` : doc.nom}
       >
         <Rond nom="arrow-undo" variante="plein" disabled={historique.length === 0} onPress={annuler} />
@@ -196,7 +196,7 @@ export default function Annoter() {
             </Pressable>
           </View>
         ) : sel ? (
-          <T v="petit" style={{ textAlign: 'center' }}>Glissez pour déplacer · pincez à deux doigts pour agrandir</T>
+          <T v="petit" style={{ textAlign: 'center' }}>Glissez pour déplacer · deux doigts pour agrandir et pivoter</T>
         ) : (
           <T v="petit" style={{ textAlign: 'center' }}>Ajoutez une signature ou du texte, puis placez-le</T>
         )}
@@ -269,16 +269,22 @@ export default function Annoter() {
   );
 }
 
-type Pince = { d0: number; a: Annotation; bw: number; bh: number };
+type Pince = { d0: number; o0: number; a: Annotation; bw: number; bh: number };
+type Doigt = { pageX: number; pageY: number };
 
-/** Écart entre deux doigts. */
-const ecart = (t: readonly { pageX: number; pageY: number }[]) => Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY);
+/** Écart et orientation (degrés) entre deux doigts. */
+const ecart = (t: readonly Doigt[]) => Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY);
+const orientation = (t: readonly Doigt[]) => (Math.atan2(t[1].pageY - t[0].pageY, t[1].pageX - t[0].pageX) * 180) / Math.PI;
+const nouvellePince = (t: readonly Doigt[], a: Annotation, bw: number, bh: number): Pince =>
+  ({ d0: ecart(t), o0: orientation(t), a, bw, bh });
+/** Pincer = agrandir ; tourner les deux doigts = pivoter. */
+const suivrePince = (p: Pince, t: readonly Doigt[]) => pincer(p, ecart(t) / Math.max(1, p.d0), orientation(t) - p.o0);
 
 /**
  * Agrandit / réduit un élément d'un facteur k en gardant son centre en place.
  * bw, bh : taille de sa boîte au début du geste, en fraction de la page.
  */
-function pincer(p: Pince, k: number): Partial<Annotation> {
+function pincer(p: Pince, k: number, dAngle = 0): Partial<Annotation> {
   const borne = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
   const a = p.a;
   let f = k;
@@ -295,6 +301,10 @@ function pincer(p: Pince, k: number): Partial<Annotation> {
   const cx = a.x + p.bw / 2, cy = a.y + p.bh / 2;
   maj.x = borne(cx - (p.bw * f) / 2, -0.02, 0.98);
   maj.y = borne(cy - (p.bh * f) / 2, -0.02, 0.98);
+  // pivoter ; aimanté à l'horizontale et à la verticale (± 4°) pour remettre droit facilement
+  let angle = ((((a.angle ?? 0) + dAngle) % 360) + 540) % 360 - 180;
+  for (const droit of [-180, -90, 0, 90, 180]) if (Math.abs(angle - droit) < 4) angle = droit === -180 ? 180 : droit;
+  maj.angle = angle;
   return maj;
 }
 
@@ -327,9 +337,9 @@ function Element({ a, rect, signature, choisi, onChoisir, onDebut, onChanger, on
       const { rect: rr, a: x, boite: b } = vivant.current;
       const doigts = e.nativeEvent.touches;
       if (doigts.length >= 2) {
-        if (!pince.current) pince.current = { d0: ecart(doigts), a: x, bw: b.w / rr.w, bh: b.h / rr.h };
+        if (!pince.current) pince.current = nouvellePince(doigts, x, b.w / rr.w, b.h / rr.h);
         aPince.current = true;
-        vivant.current.onChanger(pincer(pince.current, ecart(doigts) / Math.max(1, pince.current.d0)));
+        vivant.current.onChanger(suivrePince(pince.current, doigts));
         return;
       }
       if (pince.current) {
@@ -400,7 +410,7 @@ function Element({ a, rect, signature, choisi, onChoisir, onDebut, onChanger, on
 
   return (
     <View
-      style={{ position: 'absolute', left, top }}
+      style={{ position: 'absolute', left, top, transform: [{ rotate: `${a.angle ?? 0}deg` }] }}
       onLayout={(e) => { const b = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }; setBoite(b); onBoite(b); }}
     >
       <View {...deplacer.panHandlers} style={[s.element, choisi && s.elementChoisi]}>{contenu}</View>

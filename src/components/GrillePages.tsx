@@ -3,11 +3,13 @@ import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { fichier, type Page } from '../lib/docs';
+import { fichier } from '../lib/docs';
+
+/** Ce qu'affiche une case : une page de document ou une page de PDF. */
+export type Tuile = { id: string; miniature: string; rotation?: number };
 import { c, f, r } from '../theme';
 import { T } from './ui';
 
-const COLS = 2;
 const MARGE = 20;
 const ECART = 14;
 
@@ -15,13 +17,20 @@ const ECART = 14;
  * Grille des pages d'un document. Appui court : ouvrir la page.
  * Appui long : la page se soulève et suit le doigt ; on la lâche à sa nouvelle place.
  */
-export function GrillePages({ pages, onOuvrir, onAjouter, onReordonner, basDePage }: {
-  pages: Page[];
-  onOuvrir: (p: Page) => void;
-  onAjouter: () => void;
-  onReordonner: (ordre: Page[]) => void;
+export function GrillePages<P extends Tuile>({ pages, onOuvrir, onAjouter, onReordonner, basDePage, selection, colonnes = 2, onGlisse }: {
+  pages: P[];
+  onOuvrir: (p: P) => void;
+  onAjouter?: () => void;
+  onReordonner: (ordre: P[]) => void;
   basDePage: number;
+  /** Pages cochées (outil « Organiser ») : coche affichée sur la case. */
+  selection?: Set<string>;
+  colonnes?: number;
+  /** Prévient le parent qu'un glisser commence / finit (pour figer son propre défilement). */
+  onGlisse?: (enCours: boolean) => void;
 }) {
+  type Page = P;
+  const COLS = colonnes;
   const { width } = useWindowDimensions();
   const tw = (width - 2 * MARGE - (COLS - 1) * ECART) / COLS;
   const th = tw * 1.35;
@@ -52,6 +61,7 @@ export function GrillePages({ pages, onOuvrir, onAjouter, onReordonner, basDePag
     }
     setGlisse(null);
     setCible(-1);
+    onGlisse?.(false);
   };
 
   // Événements tactiles bruts : ils arrivent même quand le ScrollView ou le Pressable
@@ -72,6 +82,7 @@ export function GrillePages({ pages, onOuvrir, onAjouter, onReordonner, basDePag
     if (ordre.length < 2) return;
     conteneur.current?.measureInWindow((x, y) => { ref.current.origine = { x, y }; });
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    onGlisse?.(true);
     const pos = position(i);
     ref.current.glisse = { page: p, dx: locX, dy: locY };
     ref.current.cible = i;
@@ -85,7 +96,7 @@ export function GrillePages({ pages, onOuvrir, onAjouter, onReordonner, basDePag
   const apercu = glisse
     ? (() => { const l = ordre.filter((p) => p.id !== glisse.page.id); l.splice(Math.max(0, cible), 0, glisse.page); return l; })()
     : ordre;
-  const lignes = Math.ceil((ordre.length + 1) / COLS);
+  const lignes = Math.ceil((ordre.length + (onAjouter ? 1 : 0)) / COLS);
   const ajout = position(ordre.length);
 
   return (
@@ -119,15 +130,24 @@ export function GrillePages({ pages, onOuvrir, onAjouter, onReordonner, basDePag
               onLongPress={(e) => commencer(p, n, e.nativeEvent.locationX, e.nativeEvent.locationY)}
               style={({ pressed }) => [
                 s.case, { left: pos.x, top: pos.y, width: tw, height: th },
+                selection?.has(p.id) && { borderColor: c.menthe, borderWidth: 2 },
                 tenue && s.flottante, pressed && !tenue && { opacity: 0.85 },
               ]}
             >
-              <Image source={fichier(p.miniature)} style={StyleSheet.absoluteFill} contentFit="contain" transition={120} />
+              <Image
+                source={fichier(p.miniature)}
+                style={[StyleSheet.absoluteFill, p.rotation ? { transform: [{ rotate: `${p.rotation}deg` }] } : null]}
+                contentFit="contain"
+                transition={120}
+              />
               <View style={[s.numero, tenue && { backgroundColor: c.accent }]}><T style={s.numeroTexte}>{(glisse ? i : n) + 1}</T></View>
+              {selection?.has(p.id) && (
+                <View style={s.coche}><Ionicons name="checkmark" size={16} color={c.fond} /></View>
+              )}
             </Pressable>
           );
         })}
-        {!glisse && (
+        {!glisse && onAjouter && (
           <Pressable onPress={onAjouter} style={({ pressed }) => [s.ajout, { left: ajout.x, top: ajout.y, width: tw, height: th }, pressed && { opacity: 0.7 }]}>
             <View style={s.ajoutRond}><Ionicons name="add" size={28} color={c.texte} /></View>
             <T v="petit" style={{ textAlign: 'center', color: c.doux }}>Ajouter des pages</T>
@@ -142,6 +162,7 @@ const s = StyleSheet.create({
   case: { position: 'absolute', backgroundColor: c.surface2, borderRadius: r.moyen, overflow: 'hidden', borderWidth: 1, borderColor: c.ligne },
   flottante: { borderColor: c.menthe, borderWidth: 2, transform: [{ scale: 1.06 }, { rotate: '-2deg' }], elevation: 16, opacity: 0.95 },
   trou: { position: 'absolute', borderRadius: r.moyen, borderWidth: 2, borderStyle: 'dashed', borderColor: c.menthe, backgroundColor: 'rgba(124,243,208,0.08)' },
+  coche: { position: 'absolute', right: 8, top: 8, width: 26, height: 26, borderRadius: 13, backgroundColor: c.menthe, alignItems: 'center', justifyContent: 'center' },
   numero: { position: 'absolute', left: 8, bottom: 8, minWidth: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(11,12,16,0.8)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   numeroTexte: { fontFamily: f.demi, fontSize: 13 },
   ajout: { position: 'absolute', borderRadius: r.moyen, borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.pale, alignItems: 'center', justifyContent: 'center', gap: 10 },

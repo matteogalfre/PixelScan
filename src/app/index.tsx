@@ -7,8 +7,10 @@ import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View, useWindow
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MenuDoc, ouvrirDoc } from '../components/MenuDoc';
 import { Attente, DemandeNom, Feuille, LigneMenu, Rond, T } from '../components/ui';
-import { creerDossier, dateCourte, fichier, renommerDossier, useDocs, useDossiers, type Doc } from '../lib/docs';
+import { creerDossier, dateCourte, fichier, modifierDossier, useDocs, useDossiers, type Doc, type Dossier } from '../lib/docs';
+import { EditeurDossier } from '../components/EditeurDossier';
 import { depuisGalerie, depuisPdf, scanner } from '../lib/scan';
+import { OUTILS } from '../lib/outils';
 import { c, degradeAccent, f, r } from '../theme';
 
 const TRIS = [
@@ -24,6 +26,7 @@ export default function Accueil() {
   const docs = useDocs();
   const [recherche, setRecherche] = useState('');
   const [chercher, setChercher] = useState(false);
+  const [onglet, setOnglet] = useState<'docs' | 'outils'>('docs');
   const [tri, setTri] = useState<Tri>('recent');
   const [choixTri, setChoixTri] = useState(false);
   const [menu, setMenu] = useState<Doc | undefined>();
@@ -31,8 +34,7 @@ export default function Accueil() {
   const [attente, setAttente] = useState<string | null>(null);
   const dossiers = useDossiers();
   const [dossier, setDossier] = useState<string | null>(null);
-  const [gererDossier, setGererDossier] = useState<string | null>(null);
-  const [renommerDossierNom, setRenommerDossierNom] = useState<string | null>(null);
+  const [modifier, setModifier] = useState<Dossier | null>(null);
   const [nouveauDossier, setNouveauDossier] = useState(false);
 
   const importerPdf = async () => {
@@ -83,6 +85,7 @@ export default function Accueil() {
           <View style={{ flex: 1 }} />
           {docs.length > 0 && (
             <>
+              <Rond nom="download-outline" variante="plein" libelle="Importer" onPress={() => setImporter(true)} />
               <Rond nom="search" variante="plein" onPress={() => setChercher(true)} />
               <Rond nom="swap-vertical" variante="plein" libelle={`Trier : ${TRIS.find((x) => x.id === tri)!.libelle}`} onPress={() => setChoixTri(true)} />
             </>
@@ -94,13 +97,18 @@ export default function Accueil() {
           <Pressable onPress={() => setDossier(null)} style={[s.dossier, !dossier && s.dossierActif]}>
             <T style={[s.dossierTexte, !dossier && { color: c.fond }]}>Tous</T>
           </Pressable>
-          {dossiers.map((nom) => {
-            const actif = dossier === nom;
-            const n = docs.filter((d) => d.dossier === nom).length;
+          {dossiers.map((d) => {
+            const actif = dossier === d.nom;
+            const n = docs.filter((x) => x.dossier === d.nom).length;
             return (
-              <Pressable key={nom} onPress={() => setDossier(actif ? null : nom)} onLongPress={() => setGererDossier(nom)} style={[s.dossier, actif && s.dossierActif]}>
-                <Ionicons name={actif ? 'folder-open' : 'folder-outline'} size={14} color={actif ? c.fond : c.doux} />
-                <T style={[s.dossierTexte, actif && { color: c.fond }]}>{nom}</T>
+              <Pressable
+                key={d.nom}
+                onPress={() => setDossier(actif ? null : d.nom)}
+                onLongPress={() => setModifier(d)}
+                style={[s.dossier, { borderColor: actif ? d.couleur : `${d.couleur}55` }, actif && { backgroundColor: d.couleur }]}
+              >
+                <Ionicons name={d.icone as any} size={14} color={actif ? c.fond : d.couleur} />
+                <T style={[s.dossierTexte, actif && { color: c.fond }]}>{d.nom}</T>
                 <T style={[s.dossierNombre, actif && { color: c.fond }]}>{n}</T>
               </Pressable>
             );
@@ -116,6 +124,31 @@ export default function Accueil() {
 
   return (
     <View style={s.plein}>
+      {onglet === 'outils' ? (
+        <ScrollView contentContainerStyle={[s.outils, { paddingTop: ins.top + 10, paddingBottom: 150 + ins.bottom }]}>
+          <View style={s.ligneTitre}>
+            <Image source={require('../../assets/icon.png')} style={s.logo} />
+            <T v="titre" style={s.titre}>Outils</T>
+          </View>
+          <T v="petit" style={{ marginBottom: 6 }}>Pour les PDF de votre téléphone. Texte et liens restent intacts, rien ne quitte l'appareil.</T>
+          <View style={s.grilleOutils}>
+            {OUTILS.map((o) => (
+              <Pressable
+                key={o.id}
+                onPress={() => router.push({ pathname: '/outil', params: { id: o.id } })}
+                style={({ pressed }) => [s.outil, pressed && { opacity: 0.75, transform: [{ scale: 0.98 }] }]}
+              >
+                <View style={[s.outilIcone, { backgroundColor: `${o.couleur}22` }]}>
+                  <Ionicons name={o.icone as any} size={24} color={o.couleur} />
+                </View>
+                <T style={s.outilTitre}>{o.titre}</T>
+                <T v="petit" numberOfLines={2}>{o.detail}</T>
+              </Pressable>
+            ))}
+          </View>
+        </ScrollView>
+      ) : (
+      <>
       {enTete}
       <FlatList
         data={liste}
@@ -156,17 +189,18 @@ export default function Accueil() {
           </Pressable>
         )}
       />
+      </>
+      )}
 
-      <LinearGradient colors={['rgba(11,12,16,0)', c.fond]} style={[s.dock, { paddingBottom: ins.bottom + 16 }]} pointerEvents="box-none">
-        <Pressable onPress={() => setImporter(true)} style={({ pressed }) => [s.galerie, pressed && { opacity: 0.7 }]}>
-          <Ionicons name="download-outline" size={24} color={c.texte} />
-        </Pressable>
+      <LinearGradient colors={['rgba(11,12,16,0)', c.fond]} style={[s.dock, { paddingBottom: ins.bottom + 14 }]} pointerEvents="box-none">
+        <Onglet icone="albums" texte="Documents" actif={onglet === 'docs'} onPress={() => setOnglet('docs')} />
         <Pressable onPress={() => scanner('nouveau')} style={({ pressed }) => [s.scanner, pressed && { transform: [{ scale: 0.97 }] }]}>
           <LinearGradient colors={degradeAccent} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.scannerFond}>
             <Ionicons name="scan" size={26} color={c.texte} />
             <T style={s.scannerTexte}>Scanner</T>
           </LinearGradient>
         </Pressable>
+        <Onglet icone="construct" texte="Outils" actif={onglet === 'outils'} onPress={() => setOnglet('outils')} />
       </LinearGradient>
 
       <Feuille visible={choixTri} onFermer={() => setChoixTri(false)} titre="Trier par">
@@ -193,47 +227,51 @@ export default function Accueil() {
 
       <MenuDoc doc={menu} onFermer={() => setMenu(undefined)} apresFusion={(id) => ouvrirDoc(id)} />
 
-      <Feuille visible={!!gererDossier} onFermer={() => setGererDossier(null)} titre={gererDossier ?? ''}>
-        <LigneMenu icone="pencil-outline" texte="Renommer le dossier" onPress={() => { const n = gererDossier; setGererDossier(null); setTimeout(() => setRenommerDossierNom(n), 250); }} />
-        <LigneMenu
-          icone="trash-outline"
-          texte="Supprimer le dossier"
-          detail="Ses documents restent, sans dossier"
-          danger
-          onPress={async () => { const n = gererDossier!; setGererDossier(null); if (dossier === n) setDossier(null); await renommerDossier(n, undefined); }}
-        />
-      </Feuille>
-      <DemandeNom
-        visible={!!renommerDossierNom}
-        titre="Renommer le dossier"
-        initial={renommerDossierNom ?? ''}
-        verifier={(n) => (dossiers.some((x) => x !== renommerDossierNom && x.toLocaleLowerCase('fr') === n.toLocaleLowerCase('fr')) ? 'Ce dossier existe déjà' : null)}
-        icone="folder-outline"
-        onFermer={() => setRenommerDossierNom(null)}
-        onValider={async (nom) => {
-          const ancien = renommerDossierNom!;
-          setRenommerDossierNom(null);
-          await renommerDossier(ancien, nom);
-          if (dossier === ancien) setDossier(nom);
+      <EditeurDossier
+        visible={nouveauDossier || !!modifier}
+        titre={modifier ? 'Modifier le dossier' : 'Nouveau dossier'}
+        initial={modifier ?? undefined}
+        existants={dossiers}
+        onFermer={() => { setNouveauDossier(false); setModifier(null); }}
+        onSupprimer={modifier ? async () => {
+          const n = modifier.nom; setModifier(null);
+          if (dossier === n) setDossier(null);
+          await modifierDossier(n, undefined);
+        } : undefined}
+        onValider={async (d) => {
+          if (modifier) {
+            const ancien = modifier.nom; setModifier(null);
+            await modifierDossier(ancien, d);
+            if (dossier === ancien) setDossier(d.nom);
+          } else {
+            setNouveauDossier(false);
+            await creerDossier(d);
+            setDossier(d.nom);
+          }
         }}
-      />
-      <DemandeNom
-        visible={nouveauDossier}
-        titre="Nouveau dossier"
-        initial=""
-        verifier={(n) => (dossiers.some((x) => x.toLocaleLowerCase('fr') === n.toLocaleLowerCase('fr')) ? 'Ce dossier existe déjà' : null)}
-        indication="Santé, Logement, Administratif…"
-        icone="folder-outline"
-        libelle="Créer"
-        onFermer={() => setNouveauDossier(false)}
-        onValider={async (nom) => { setNouveauDossier(false); await creerDossier(nom); setDossier(nom); }}
       />
       {attente && <Attente texte={attente} />}
     </View>
   );
 }
 
+function Onglet({ icone, texte, actif, onPress }: { icone: string; texte: string; actif: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={s.onglet} accessibilityRole="tab" accessibilityState={{ selected: actif }}>
+      <Ionicons name={(actif ? icone : `${icone}-outline`) as any} size={24} color={actif ? c.texte : c.pale} />
+      <T style={[s.ongletTexte, actif && { color: c.texte }]}>{texte}</T>
+    </Pressable>
+  );
+}
+
 const s = StyleSheet.create({
+  onglet: { width: 84, alignItems: 'center', gap: 3, paddingVertical: 6 },
+  ongletTexte: { fontFamily: f.demi, fontSize: 12, color: c.pale },
+  outils: { paddingHorizontal: 16, gap: 8 },
+  grilleOutils: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  outil: { width: '48%', flexGrow: 1, backgroundColor: c.surface, borderRadius: r.moyen, padding: 16, gap: 6, borderWidth: 1, borderColor: c.ligne },
+  outilIcone: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  outilTitre: { fontFamily: f.demi, fontSize: 15.5 },
   plein: { flex: 1, backgroundColor: c.fond },
   tete: { paddingHorizontal: 16, paddingBottom: 6, backgroundColor: c.fond, gap: 10 },
   ligneTitre: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48 },

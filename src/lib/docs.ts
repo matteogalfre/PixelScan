@@ -33,6 +33,8 @@ export type Annotation = {
   texte?: string;
   couleur: string;
   police?: 'sans' | 'serif' | 'mono';
+  /** Rotation autour du centre, en degrés (sens horaire). */
+  angle?: number;
   gras?: boolean;
   /** Tracé de la signature, figé au moment où on la pose : la refaire plus tard ne change pas les anciens documents. */
   signature?: Signature;
@@ -299,32 +301,42 @@ export async function fusionner(deId: string, versId: string) {
 
 // ---------- dossiers ----------
 
-const FICHIER_DOSSIERS = `${RACINE}/dossiers.json`;
-let dossiersVides: string[] = [];
-Scanner.lireTexte(FICHIER_DOSSIERS).then((t) => { if (t) { dossiersVides = JSON.parse(t); notifier(); } });
+/** Un dossier : son nom (celui porté par les documents), son icône et sa couleur. */
+export type Dossier = { nom: string; icone: string; couleur: string };
+export const DOSSIER_DEFAUT = { icone: 'folder', couleur: '#6274FF' };
 
-/** Dossiers connus : ceux des documents, plus ceux créés et encore vides. Triés par nom. */
-export function useDossiers(): string[] {
+const FICHIER_DOSSIERS = `${RACINE}/dossiers.json`;
+let metas: Dossier[] = [];
+Scanner.lireTexte(FICHIER_DOSSIERS).then((t) => {
+  if (!t) return;
+  // ancien format : une simple liste de noms
+  metas = (JSON.parse(t) as (string | Dossier)[]).map((x) => (typeof x === 'string' ? { nom: x, ...DOSSIER_DEFAUT } : x));
+  notifier();
+});
+const sauverMetas = () => Scanner.ecrireTexte(FICHIER_DOSSIERS, JSON.stringify(metas));
+
+/** Dossiers connus : ceux décrits (même vides) et ceux portés par des documents. Triés par nom. */
+export function useDossiers(): Dossier[] {
   const tous = useDocs();
-  const noms = new Set(dossiersVides);
-  for (const d of tous) if (d.dossier) noms.add(d.dossier);
-  return [...noms].sort((a, b) => a.localeCompare(b, 'fr'));
+  const par = new Map(metas.map((d) => [d.nom, d]));
+  for (const d of tous) if (d.dossier && !par.has(d.dossier)) par.set(d.dossier, { nom: d.dossier, ...DOSSIER_DEFAUT });
+  return [...par.values()].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
 }
 
-export async function creerDossier(nom: string) {
-  if (!dossiersVides.includes(nom)) dossiersVides = [...dossiersVides, nom];
+export async function creerDossier(d: Dossier) {
+  metas = [...metas.filter((x) => x.nom !== d.nom), d];
   notifier();
-  await Scanner.ecrireTexte(FICHIER_DOSSIERS, JSON.stringify(dossiersVides));
+  await sauverMetas();
 }
 
 export async function rangerDoc(docId: string, dossier: string | undefined) {
   await majDoc(docId, (d) => ({ ...d, dossier }));
 }
 
-/** Renomme un dossier (ou le supprime si `nouveau` est vide : ses documents restent, sans dossier). */
-export async function renommerDossier(ancien: string, nouveau: string | undefined) {
-  dossiersVides = dossiersVides.filter((x) => x !== ancien);
-  if (nouveau) dossiersVides.push(nouveau);
-  await Scanner.ecrireTexte(FICHIER_DOSSIERS, JSON.stringify(dossiersVides));
-  await sauver(docs.map((d) => (d.dossier === ancien ? { ...d, dossier: nouveau } : d)));
+/** Modifie un dossier (nom, icône, couleur), ou le supprime si `nouveau` est absent : ses documents restent, sans dossier. */
+export async function modifierDossier(ancien: string, nouveau: Dossier | undefined) {
+  metas = metas.filter((x) => x.nom !== ancien);
+  if (nouveau) metas.push(nouveau);
+  await sauverMetas();
+  await sauver(docs.map((d) => (d.dossier === ancien ? { ...d, dossier: nouveau?.nom } : d)));
 }

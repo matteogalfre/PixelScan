@@ -7,6 +7,7 @@ import {
 } from '../lib/docs';
 import { c, r } from '../theme';
 import { Export } from './Export';
+import { EditeurDossier } from './EditeurDossier';
 import { Attente, DemandeNom, Feuille, LigneMenu, T } from './ui';
 
 /** Menu « ⋯ » d'un document : renommer, ranger, partager, enregistrer, fusionner, supprimer. */
@@ -79,12 +80,14 @@ export function MenuDoc({ doc, onFermer, apresSuppression, apresFusion }: {
 
       <Feuille visible={ranger} onFermer={() => setRanger(false)} titre="Ranger dans…">
         <ScrollView style={{ maxHeight: 380 }}>
-          {dossiers.map((nom) => (
+          {dossiers.map((d) => (
             <LigneMenu
-              key={nom}
-              icone={cible?.dossier === nom ? 'folder-open' : 'folder-outline'}
-              texte={nom}
-              onPress={async () => { setRanger(false); if (cible) await rangerDoc(cible.id, nom); }}
+              key={d.nom}
+              icone={d.icone as any}
+              couleur={d.couleur}
+              texte={d.nom}
+              detail={cible?.dossier === d.nom ? 'Dossier actuel' : undefined}
+              onPress={async () => { setRanger(false); if (cible) await rangerDoc(cible.id, d.nom); }}
             />
           ))}
         </ScrollView>
@@ -110,19 +113,15 @@ export function MenuDoc({ doc, onFermer, apresSuppression, apresFusion }: {
         onFermer={() => setNommer(false)}
         onValider={async (nom) => { if (cible) await renommer(cible.id, nom); setNommer(false); }}
       />
-      <DemandeNom
+      <EditeurDossier
         visible={nouveauDossier}
         titre="Nouveau dossier"
-        initial=""
-        verifier={(n) => (dossiers.some((x) => x.toLocaleLowerCase('fr') === n.toLocaleLowerCase('fr')) ? 'Ce dossier existe déjà' : null)}
-        indication="Santé, Logement, Administratif…"
-        icone="folder-outline"
-        libelle="Créer"
+        existants={dossiers}
         onFermer={() => setNouveauDossier(false)}
-        onValider={async (nom) => {
+        onValider={async (d) => {
           setNouveauDossier(false);
-          await creerDossier(nom);
-          if (cible) await rangerDoc(cible.id, nom);
+          await creerDossier(d);
+          if (cible) await rangerDoc(cible.id, d.nom);
         }}
       />
       <Export doc={cible} action={exporter} onFermer={() => setExporter(null)} />

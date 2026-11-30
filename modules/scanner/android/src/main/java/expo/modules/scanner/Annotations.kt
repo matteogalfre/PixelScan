@@ -30,14 +30,21 @@ object Annotations {
       val couleur = Color.parseColor(e.optString("couleur", "#101828"))
       val x = e.getDouble("x").toFloat() * w
       val y = e.getDouble("y").toFloat() * h
+      val angle = e.optDouble("angle", 0.0).toFloat()
       when (e.getString("type")) {
         "signature" -> (e.optJSONObject("signature") ?: signature)?.let {
-          dessinerSignature(toile, it, x, y, e.getDouble("largeur").toFloat() * w, couleur)
+          val l = e.getDouble("largeur").toFloat() * w
+          tourne(toile, angle, x + l / 2, y + l * it.getDouble("ratio").toFloat() / 2) {
+            dessinerSignature(toile, it, x, y, l, couleur)
+          }
         }
-        "texte" -> dessinerTexte(
-          toile, e.optString("texte"), x, y, e.getDouble("taille").toFloat() * w, couleur,
-          largeurMax = w - x - w * 0.01f, police = e.optString("police", "sans"), gras = e.optBoolean("gras", false),
-        )
+        "texte" -> {
+          val p = peinture(e.getDouble("taille").toFloat() * w, couleur, e.optString("police", "sans"), e.optBoolean("gras", false))
+          val l = lignes(e.optString("texte"), p, w - x - w * 0.01f)
+          val bw = l.maxOfOrNull { p.measureText(it) } ?: 0f
+          val bh = l.size * p.textSize * 1.25f
+          tourne(toile, angle, x + bw / 2, y + bh / 2) { dessinerTexte(toile, l, x, y, p) }
+        }
       }
     }
     Rendu.ecrireJpeg(bmp, dest, 92)
@@ -73,21 +80,30 @@ object Annotations {
     }
   }
 
-  private fun dessinerTexte(
-    toile: Canvas, texte: String, x: Float, y: Float, taille: Float, couleur: Int,
-    largeurMax: Float, police: String, gras: Boolean,
-  ) {
+  /** Dessine `dessin` tourné de `angle` degrés autour de (cx, cy). */
+  private inline fun tourne(toile: Canvas, angle: Float, cx: Float, cy: Float, dessin: () -> Unit) {
+    if (angle == 0f) { dessin(); return }
+    toile.save()
+    toile.rotate(angle, cx, cy)
+    dessin()
+    toile.restore()
+  }
+
+  private fun peinture(taille: Float, couleur: Int, police: String, gras: Boolean): Paint {
     val famille = when (police) { "serif" -> Typeface.SERIF; "mono" -> Typeface.MONOSPACE; else -> Typeface.SANS_SERIF }
-    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    return Paint(Paint.ANTI_ALIAS_FLAG).apply {
       textSize = taille
       color = couleur
       typeface = Typeface.create(famille, if (gras) Typeface.BOLD else Typeface.NORMAL)
     }
-    val fm = p.fontMetrics
+  }
+
+  private fun dessinerTexte(toile: Canvas, l: List<String>, x: Float, y: Float, p: Paint) {
+    val taille = p.textSize
     // même placement que l'aperçu (hauteur de ligne 1,25 : demi-interligne au-dessus)
-    var ligne = y + taille * 0.125f - fm.ascent
-    for (l in lignes(texte, p, largeurMax)) {
-      toile.drawText(l, x, ligne, p)
+    var ligne = y + taille * 0.125f - p.fontMetrics.ascent
+    for (s in l) {
+      toile.drawText(s, x, ligne, p)
       ligne += taille * 1.25f
     }
   }

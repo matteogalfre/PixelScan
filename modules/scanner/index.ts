@@ -50,6 +50,14 @@ type ScannerNative = {
   importerPdf(uri: string, dossier: string, cote: number): Promise<{ chemin: string; largeur: number; hauteur: number }[]>;
   composerCarte(recto: string, verso: string, dest: string): Promise<string>;
   annoter(src: string, dest: string, json: string): Promise<string>;
+  tailleFichier(uri: string): Promise<number>;
+  pdfPages(uri: string): Promise<number>;
+  pdfFusionner(uris: string[], dest: string): Promise<number>;
+  pdfOrganiser(uri: string, pages: number[], rotations: number[], dest: string): Promise<number>;
+  pdfCompresser(uri: string, niveau: number, dest: string): Promise<number>;
+  pdfProteger(uri: string, mdp: string, dest: string): Promise<number>;
+  pdfDeverrouiller(uri: string, mdp: string, dest: string): Promise<number>;
+  pdfNumeroter(uri: string, dest: string): Promise<number>;
   partager(chemins: string[], mime: string, titre: string): void;
   partageRecu(): Fichier[];
   addListener(evt: 'onPartage', f: (e: { fichiers: Fichier[] }) => void): { remove(): void };

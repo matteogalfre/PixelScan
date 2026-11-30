@@ -43,7 +43,7 @@ export default function Document() {
       />
 
       <LinearGradient colors={['rgba(11,12,16,0)', c.fond]} style={[s.dock, { paddingBottom: ins.bottom + 16 }]} pointerEvents="box-none">
-        <Bouton texte="Signer" icone="create-outline" variante="secondaire" onPress={() => router.push({ pathname: '/annoter', params: { doc: doc.id, page: doc.pages[doc.pages.length - 1].id } })} style={{ flex: 1 }} />
+        <Bouton texte="Annoter" icone="pencil-outline" variante="secondaire" onPress={() => router.push({ pathname: '/annoter', params: { doc: doc.id, page: doc.pages[doc.pages.length - 1].id } })} style={{ flex: 1 }} />
         <Bouton texte="Partager" icone="share-social-outline" onPress={() => setExporter('partager')} style={{ flex: 1.4 }} />
       </LinearGradient>
 

@@ -34,4 +34,6 @@ dependencies {
   implementation "com.google.ai.edge.litert:litert:1.4.1"
   implementation "com.google.ai.edge.litert:litert-gpu:1.4.1"
   implementation "com.google.ai.edge.litert:litert-gpu-api:1.4.1"
+  // outils PDF sans perte (fusion, pages, compression, mot de passe) — Apache-2.0
+  implementation "com.tom-roush:pdfbox-android:2.0.27.0"
 }

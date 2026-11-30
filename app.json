@@ -2,14 +2,14 @@
   "expo": {
     "name": "PixelScan",
     "slug": "pixelscan",
-    "version": "0.2.3",
+    "version": "0.3.0",
     "orientation": "portrait",
     "scheme": "pixelscan",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0B0C10",
     "android": {
       "package": "com.matteogalfre.pixelscan",
-      "versionCode": 5,
+      "versionCode": 6,
       "permissions": [
         "android.permission.CAMERA"
       ],
@@ -25,7 +25,7 @@
         "android.permission.READ_PHONE_STATE"
       ],
       "adaptiveIcon": {
-        "backgroundImage": "./assets/adaptive-icon-background.png",
+        "backgroundColor": "#4C5CF7",
         "foregroundImage": "./assets/adaptive-icon.png"
       },
       "intentFilters": [

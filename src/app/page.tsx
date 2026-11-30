@@ -59,7 +59,7 @@ export default function PageEcran() {
       <View style={[s.barre, { marginBottom: ins.bottom + 16 }]}>
         <Outil icone="crop-outline" texte="Recadrer" onPress={() => retoucher('/recadrage')} />
         <Outil icone="color-wand-outline" texte="Rendu" onPress={() => retoucher('/filtres')} />
-        <Outil icone="create-outline" texte="Signer" onPress={() => router.push({ pathname: '/annoter', params: { doc: doc.id, page: page.id } })} />
+        <Outil icone="pencil-outline" texte="Annoter" onPress={() => router.push({ pathname: '/annoter', params: { doc: doc.id, page: page.id } })} />
         <Outil icone="refresh-outline" texte="Tourner" onPress={() => occupe(() => tournerPage(doc.id, page.id, 1))} />
         <Outil icone="ellipsis-horizontal" texte="Plus" onPress={() => setPlus(true)} />
       </View>

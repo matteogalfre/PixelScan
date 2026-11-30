@@ -146,6 +146,19 @@ class ScannerModule : Module() {
       dest
     }
 
+    // ---------- outils PDF (sans perte) ----------
+
+    AsyncFunction("tailleFichier") { uri: String -> OutilsPdf.taille(ctx, uri) }
+    AsyncFunction("pdfPages") { uri: String -> OutilsPdf.pages(ctx, uri) }
+    AsyncFunction("pdfFusionner") { uris: List<String>, dest: String -> OutilsPdf.fusionner(ctx, uris, dest) }
+    AsyncFunction("pdfOrganiser") { uri: String, pages: List<Int>, rotations: List<Int>, dest: String ->
+      OutilsPdf.organiser(ctx, uri, pages, rotations, dest)
+    }
+    AsyncFunction("pdfCompresser") { uri: String, niveau: Int, dest: String -> OutilsPdf.compresser(ctx, uri, niveau, dest) }
+    AsyncFunction("pdfProteger") { uri: String, mdp: String, dest: String -> OutilsPdf.proteger(ctx, uri, mdp, dest) }
+    AsyncFunction("pdfDeverrouiller") { uri: String, mdp: String, dest: String -> OutilsPdf.deverrouiller(ctx, uri, mdp, dest) }
+    AsyncFunction("pdfNumeroter") { uri: String, dest: String -> OutilsPdf.numeroter(ctx, uri, dest) }
+
     // ---------- sortie ----------
 
     Function("partager") { chemins: List<String>, mime: String, titre: String ->

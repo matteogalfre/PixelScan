@@ -117,11 +117,11 @@ export function Feuille({ visible, onFermer, titre, children }: { visible: boole
   );
 }
 
-export function LigneMenu({ icone, texte, onPress, danger, detail }: { icone: Icone; texte: string; onPress: () => void; danger?: boolean; detail?: string }) {
+export function LigneMenu({ icone, texte, onPress, danger, detail, couleur }: { icone: Icone; texte: string; onPress: () => void; danger?: boolean; detail?: string; couleur?: string }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.ligne, pressed && { backgroundColor: c.surface2 }]}>
-      <View style={[s.ligneIcone, danger && { backgroundColor: 'rgba(255,107,107,0.12)' }]}>
-        <Ionicons name={icone} size={20} color={danger ? c.danger : c.texte} />
+      <View style={[s.ligneIcone, danger && { backgroundColor: 'rgba(255,107,107,0.12)' }, couleur && { backgroundColor: `${couleur}26` }]}>
+        <Ionicons name={icone} size={20} color={danger ? c.danger : couleur ?? c.texte} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={[s.ligneTexte, danger && { color: c.danger }]}>{texte}</Text>
