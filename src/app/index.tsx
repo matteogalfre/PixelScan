@@ -23,6 +23,7 @@ export default function Accueil() {
   const { width } = useWindowDimensions();
   const docs = useDocs();
   const [recherche, setRecherche] = useState('');
+  const [chercher, setChercher] = useState(false);
   const [tri, setTri] = useState<Tri>('recent');
   const [choixTri, setChoixTri] = useState(false);
   const [menu, setMenu] = useState<Doc | undefined>();
@@ -54,73 +55,75 @@ export default function Accueil() {
     return l;
   }, [docs, recherche, tri, dossier]);
 
-  const larg = (width - 20 * 2 - 14) / 2;
+  const larg = (width - 16 * 2 - 12) / 2;
   const pages = docs.reduce((n, d) => n + d.pages.length, 0);
 
+  const enTete = (
+    <View style={[s.tete, { paddingTop: ins.top + 6 }]}>
+      {chercher ? (
+        <View style={s.recherche}>
+          <Ionicons name="search" size={19} color={c.doux} />
+          <TextInput
+            autoFocus
+            value={recherche}
+            onChangeText={setRecherche}
+            placeholder="Rechercher un document"
+            placeholderTextColor={c.pale}
+            selectionColor={c.accent}
+            cursorColor={c.accent}
+            style={s.champ}
+          />
+          <Rond nom="close" taille={20} onPress={() => { setRecherche(''); setChercher(false); }} style={{ width: 40, height: 40 }} />
+        </View>
+      ) : (
+        <View style={s.ligneTitre}>
+          <Image source={require('../../assets/icon.png')} style={s.logo} />
+          <T v="titre" style={s.titre}>Documents</T>
+          {docs.length > 0 && <T style={s.compte}>{docs.length}</T>}
+          <View style={{ flex: 1 }} />
+          {docs.length > 0 && (
+            <>
+              <Rond nom="search" variante="plein" onPress={() => setChercher(true)} />
+              <Rond nom="swap-vertical" variante="plein" libelle={`Trier : ${TRIS.find((x) => x.id === tri)!.libelle}`} onPress={() => setChoixTri(true)} />
+            </>
+          )}
+        </View>
+      )}
+      {docs.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.dossiers} style={{ marginHorizontal: -16 }} keyboardShouldPersistTaps="handled">
+          <Pressable onPress={() => setDossier(null)} style={[s.dossier, !dossier && s.dossierActif]}>
+            <T style={[s.dossierTexte, !dossier && { color: c.fond }]}>Tous</T>
+          </Pressable>
+          {dossiers.map((nom) => {
+            const actif = dossier === nom;
+            const n = docs.filter((d) => d.dossier === nom).length;
+            return (
+              <Pressable key={nom} onPress={() => setDossier(actif ? null : nom)} onLongPress={() => setGererDossier(nom)} style={[s.dossier, actif && s.dossierActif]}>
+                <Ionicons name={actif ? 'folder-open' : 'folder-outline'} size={14} color={actif ? c.fond : c.doux} />
+                <T style={[s.dossierTexte, actif && { color: c.fond }]}>{nom}</T>
+                <T style={[s.dossierNombre, actif && { color: c.fond }]}>{n}</T>
+              </Pressable>
+            );
+          })}
+          <Pressable onPress={() => setNouveauDossier(true)} style={[s.dossier, { borderStyle: 'dashed' }]} accessibilityLabel="Nouveau dossier">
+            <Ionicons name="add" size={16} color={c.doux} />
+            {dossiers.length === 0 && <T style={s.dossierTexte}>Dossier</T>}
+          </Pressable>
+        </ScrollView>
+      )}
+    </View>
+  );
+
   return (
-    <View style={[s.plein, { paddingTop: ins.top }]}>
+    <View style={s.plein}>
+      {enTete}
       <FlatList
         data={liste}
         keyExtractor={(d) => d.id}
         numColumns={2}
-        columnWrapperStyle={{ gap: 14, paddingHorizontal: 20 }}
-        contentContainerStyle={{ gap: 22, paddingBottom: 150 + ins.bottom }}
+        columnWrapperStyle={{ gap: 12, paddingHorizontal: 16 }}
+        contentContainerStyle={{ gap: 16, paddingTop: 6, paddingBottom: 150 + ins.bottom }}
         keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={
-          <View style={s.tete}>
-            <View style={s.marque}>
-              <Image source={require('../../assets/icon.png')} style={s.logo} />
-              <T v="label" style={{ color: c.texte, letterSpacing: 1.6 }}>PixelScan</T>
-            </View>
-            <T v="titre">Documents</T>
-            <T v="petit" style={{ marginTop: 2 }}>
-              {docs.length === 0 ? 'Rien de scanné pour l’instant' : `${docs.length} document${docs.length > 1 ? 's' : ''} · ${pages} page${pages > 1 ? 's' : ''}`}
-            </T>
-            {docs.length > 0 && (
-              <View style={s.outils}>
-                <View style={s.recherche}>
-                  <Ionicons name="search" size={19} color={c.doux} />
-                  <TextInput
-                    value={recherche}
-                    onChangeText={setRecherche}
-                    placeholder="Rechercher"
-                    placeholderTextColor={c.pale}
-                    selectionColor={c.accent}
-                    cursorColor={c.accent}
-                    style={s.champ}
-                  />
-                  {recherche.length > 0 && <Rond nom="close-circle" taille={18} couleur={c.pale} onPress={() => setRecherche('')} style={{ width: 34, height: 34 }} />}
-                </View>
-                <Pressable style={s.puce} onPress={() => setChoixTri(true)}>
-                  <Ionicons name="swap-vertical" size={16} color={c.texte} />
-                  <T style={s.puceTexte}>{TRIS.find((t) => t.id === tri)!.libelle}</T>
-                </Pressable>
-              </View>
-            )}
-            {docs.length > 0 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.dossiers} style={{ marginHorizontal: -20 }}>
-                <Pressable onPress={() => setDossier(null)} style={[s.dossier, !dossier && s.dossierActif]}>
-                  <T style={[s.dossierTexte, !dossier && { color: c.fond }]}>Tous</T>
-                </Pressable>
-                {dossiers.map((nom) => {
-                  const actif = dossier === nom;
-                  const n = docs.filter((d) => d.dossier === nom).length;
-                  return (
-                    <Pressable key={nom} onPress={() => setDossier(actif ? null : nom)} onLongPress={() => setGererDossier(nom)} style={[s.dossier, actif && s.dossierActif]}>
-                      <Ionicons name={actif ? 'folder-open' : 'folder-outline'} size={15} color={actif ? c.fond : c.doux} />
-                      <T style={[s.dossierTexte, actif && { color: c.fond }]}>{nom}</T>
-                      <T style={[s.dossierNombre, actif && { color: c.fond }]}>{n}</T>
-                    </Pressable>
-                  );
-                })}
-                <Pressable onPress={() => setNouveauDossier(true)} style={[s.dossier, { borderStyle: 'dashed' }]} accessibilityLabel="Nouveau dossier">
-                  <Ionicons name="add" size={17} color={c.doux} />
-                  {dossiers.length === 0 && <T style={s.dossierTexte}>Dossier</T>}
-                </Pressable>
-              </ScrollView>
-            )}
-          </View>
-        }
         ListEmptyComponent={
           docs.length === 0 ? (
             <View style={s.vide}>
@@ -230,18 +233,19 @@ export default function Accueil() {
 
 const s = StyleSheet.create({
   plein: { flex: 1, backgroundColor: c.fond },
-  tete: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 4 },
-  marque: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 22 },
+  tete: { paddingHorizontal: 16, paddingBottom: 6, backgroundColor: c.fond, gap: 10 },
+  ligneTitre: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48 },
+  titre: { fontSize: 26 },
+  compte: { fontFamily: f.demi, fontSize: 14, color: c.doux, backgroundColor: c.surface2, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
   logo: { width: 30, height: 30, borderRadius: 9 },
-  outils: { flexDirection: 'row', gap: 10, marginTop: 20 },
-  recherche: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.surface, borderRadius: r.moyen, paddingLeft: 14, height: 48, borderWidth: 1, borderColor: c.ligne },
+  recherche: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.surface, borderRadius: r.moyen, paddingLeft: 14, height: 48, borderWidth: 1, borderColor: c.accent },
   champ: { flex: 1, color: c.texte, fontFamily: f.normal, fontSize: 16, paddingVertical: 0 },
   puce: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.surface, borderRadius: r.moyen, paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: c.ligne },
   puceTexte: { fontFamily: f.demi, fontSize: 14 },
-  dossiers: { gap: 8, paddingHorizontal: 20, paddingTop: 14 },
-  dossier: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1, borderColor: c.ligne, backgroundColor: c.surface },
+  dossiers: { gap: 8, paddingHorizontal: 16 },
+  dossier: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 13, borderRadius: 17, borderWidth: 1, borderColor: c.ligne, backgroundColor: c.surface },
   dossierActif: { backgroundColor: c.texte, borderColor: c.texte },
-  dossierTexte: { fontFamily: f.demi, fontSize: 14 },
+  dossierTexte: { fontFamily: f.demi, fontSize: 13.5 },
   dossierNombre: { fontFamily: f.moyen, fontSize: 12.5, color: c.pale },
   carte: { borderRadius: r.moyen, overflow: 'hidden', backgroundColor: c.surface2, borderWidth: 1, borderColor: c.ligne, marginBottom: 10 },
   badge: { position: 'absolute', left: 8, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(11,12,16,0.75)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 },
