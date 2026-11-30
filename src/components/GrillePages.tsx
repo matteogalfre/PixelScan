@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { fichier, type Page } from '../lib/docs';
 import { c, f, r } from '../theme';
 import { T } from './ui';
@@ -53,26 +53,20 @@ export function GrillePages({ pages, onOuvrir, onAjouter, onReordonner, basDePag
     setGlisse(null);
     setCible(-1);
   };
-  const deposerRef = useRef(deposer);
-  deposerRef.current = deposer;
 
-  const geste = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponderCapture: () => ref.current.glisse !== null,
-    onPanResponderTerminationRequest: () => false,
-    onPanResponderMove: (e) => {
-      const g = ref.current.glisse;
-      if (!g) return;
-      const cx = e.nativeEvent.pageX - ref.current.origine.x;
-      const cy = e.nativeEvent.pageY - ref.current.origine.y + ref.current.defil;
-      const k = indexSous(cx, cy);
-      if (k !== ref.current.cible) Haptics.selectionAsync().catch(() => {});
-      ref.current.cible = k;
-      setCible(k);
-      setGlisse({ page: g.page, x: cx - g.dx, y: cy - g.dy - ref.current.defil });
-    },
-    onPanResponderRelease: () => deposerRef.current(),
-    onPanResponderTerminate: () => deposerRef.current(),
-  }), [tw, th]);
+  // Événements tactiles bruts : ils arrivent même quand le ScrollView ou le Pressable
+  // gardent la main sur le geste, ce qui n'est pas le cas d'un PanResponder parent.
+  const bouger = (pageX: number, pageY: number) => {
+    const g = ref.current.glisse;
+    if (!g) return;
+    const cx = pageX - ref.current.origine.x;
+    const cy = pageY - ref.current.origine.y + ref.current.defil;
+    const k = indexSous(cx, cy);
+    if (k !== ref.current.cible) Haptics.selectionAsync().catch(() => {});
+    ref.current.cible = k;
+    setCible(k);
+    setGlisse({ page: g.page, x: cx - g.dx, y: cy - g.dy - ref.current.defil });
+  };
 
   const commencer = (p: Page, i: number, locX: number, locY: number) => {
     if (ordre.length < 2) return;
@@ -93,7 +87,15 @@ export function GrillePages({ pages, onOuvrir, onAjouter, onReordonner, basDePag
   const ajout = position(affiche.length);
 
   return (
-    <View ref={conteneur} style={{ flex: 1 }} collapsable={false} {...geste.panHandlers}>
+    <View
+      ref={conteneur}
+      style={{ flex: 1 }}
+      collapsable={false}
+      onLayout={() => conteneur.current?.measureInWindow((x, y) => { ref.current.origine = { x, y }; })}
+      onTouchMove={(e) => bouger(e.nativeEvent.pageX, e.nativeEvent.pageY)}
+      onTouchEnd={() => ref.current.glisse && deposer()}
+      onTouchCancel={() => ref.current.glisse && deposer()}
+    >
       <ScrollView
         scrollEnabled={!glisse}
         onScroll={(e) => { ref.current.defil = e.nativeEvent.contentOffset.y; }}
