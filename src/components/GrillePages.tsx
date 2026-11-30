@@ -79,12 +79,14 @@ export function GrillePages({ pages, onOuvrir, onAjouter, onReordonner, basDePag
     setGlisse({ page: p, x: pos.x, y: pos.y - ref.current.defil });
   };
 
-  const affiche: (Page | null)[] = glisse
-    ? (() => { const l: (Page | null)[] = ordre.filter((p) => p.id !== glisse.page.id); l.splice(Math.max(0, cible), 0, null); return l; })()
+  // Ordre d'aperçu pendant le glisser : la page tenue est insérée à sa cible.
+  // Toutes les cases restent montées (mêmes clés) : si la case touchée disparaissait,
+  // Android perdrait la cible du doigt et plus aucun mouvement n'arriverait.
+  const apercu = glisse
+    ? (() => { const l = ordre.filter((p) => p.id !== glisse.page.id); l.splice(Math.max(0, cible), 0, glisse.page); return l; })()
     : ordre;
-  const total = affiche.length + 1; // + la case « ajouter »
-  const lignes = Math.ceil(total / COLS);
-  const ajout = position(affiche.length);
+  const lignes = Math.ceil((ordre.length + 1) / COLS);
+  const ajout = position(ordre.length);
 
   return (
     <View
@@ -102,20 +104,26 @@ export function GrillePages({ pages, onOuvrir, onAjouter, onReordonner, basDePag
         scrollEventThrottle={16}
         contentContainerStyle={{ height: 8 + lignes * th + (lignes - 1) * ECART + basDePage }}
       >
-        {affiche.map((p, i) => {
-          const pos = position(i);
-          if (!p) return <View key="trou" style={[s.trou, { left: pos.x, top: pos.y, width: tw, height: th }]} />;
-          const n = ordre.findIndex((x) => x.id === p.id);
+        {glisse && cible >= 0 && (
+          <View style={[s.trou, { left: position(cible).x, top: position(cible).y, width: tw, height: th }]} />
+        )}
+        {ordre.map((p, n) => {
+          const tenue = glisse?.page.id === p.id;
+          const pos = tenue ? { x: glisse!.x, y: glisse!.y + ref.current.defil } : position(apercu.findIndex((x) => x.id === p.id));
+          const i = apercu.findIndex((x) => x.id === p.id);
           return (
             <Pressable
               key={p.id}
               delayLongPress={220}
               onPress={() => onOuvrir(p)}
-              onLongPress={(e) => commencer(p, i, e.nativeEvent.locationX, e.nativeEvent.locationY)}
-              style={({ pressed }) => [s.case, { left: pos.x, top: pos.y, width: tw, height: th }, pressed && { opacity: 0.85 }]}
+              onLongPress={(e) => commencer(p, n, e.nativeEvent.locationX, e.nativeEvent.locationY)}
+              style={({ pressed }) => [
+                s.case, { left: pos.x, top: pos.y, width: tw, height: th },
+                tenue && s.flottante, pressed && !tenue && { opacity: 0.85 },
+              ]}
             >
               <Image source={fichier(p.miniature)} style={StyleSheet.absoluteFill} contentFit="contain" transition={120} />
-              <View style={s.numero}><T style={s.numeroTexte}>{n + 1}</T></View>
+              <View style={[s.numero, tenue && { backgroundColor: c.accent }]}><T style={s.numeroTexte}>{(glisse ? i : n) + 1}</T></View>
             </Pressable>
           );
         })}
@@ -126,12 +134,6 @@ export function GrillePages({ pages, onOuvrir, onAjouter, onReordonner, basDePag
           </Pressable>
         )}
       </ScrollView>
-      {glisse && (
-        <View pointerEvents="none" style={[s.case, s.flottante, { left: glisse.x, top: glisse.y, width: tw, height: th }]}>
-          <Image source={fichier(glisse.page.miniature)} style={StyleSheet.absoluteFill} contentFit="contain" />
-          <View style={[s.numero, { backgroundColor: c.accent }]}><T style={s.numeroTexte}>{cible + 1}</T></View>
-        </View>
-      )}
     </View>
   );
 }

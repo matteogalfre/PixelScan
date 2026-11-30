@@ -66,10 +66,13 @@ export default function Annoter() {
     setChoisi(id);
   };
 
-  const poserTexte = (valeur: string, taille = 0.032) => {
+  // chaque nouvel élément se pose un cran plus bas que le précédent, jamais l'un sur l'autre
+  const emplacement = () => 0.18 + ((elements.length * 0.09) % 0.6);
+
+  const poserTexte = (valeur: string, taille = 0.045) => {
     if (texte?.id) { maj(texte.id, { texte: valeur }); setTexte(null); return; }
     const id = nouvelId();
-    changer((l) => [...l, { id, type: 'texte', x: 0.1, y: 0.45, taille, texte: valeur, couleur }]);
+    changer((l) => [...l, { id, type: 'texte', x: 0.08, y: emplacement(), taille, texte: valeur, couleur }]);
     setChoisi(id);
     setTexte(null);
   };
@@ -146,8 +149,8 @@ export default function Annoter() {
             onLongPress={() => setPad('refaire')}
           />
           <Outil icone="text-outline" texte="Texte" onPress={() => setTexte({ initial: '' })} />
-          <Outil icone="calendar-outline" texte="Date" onPress={() => poserTexte(aujourdhui(), 0.028)} />
-          <Outil icone="checkmark" texte="Coche" onPress={() => poserTexte('✓', 0.05)} />
+          <Outil icone="calendar-outline" texte="Date" onPress={() => poserTexte(aujourdhui(), 0.04)} />
+          <Outil icone="checkmark" texte="Coche" onPress={() => poserTexte('✓', 0.06)} />
           <Pressable
             onPress={() => {
               const n = COULEURS[(COULEURS.findIndex((x) => x.id === couleur) + 1) % COULEURS.length].id;

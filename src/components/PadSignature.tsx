@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, PanResponder, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { cheminTrait, enregistrerSignature, type Signature } from '../lib/signature';
+import { cheminTrait, enregistrerSignature, useSignature, type Signature } from '../lib/signature';
 import { c, f, r } from '../theme';
 import { Bouton, T } from './ui';
 
@@ -18,6 +18,7 @@ export function PadSignature({ visible, onFini, onFermer }: { visible: boolean; 
   const [traits, setTraits] = useState<number[][]>([]);
   const courant = useRef<number[] | null>(null);
   const [, forcer] = useState(0);
+  const existante = useSignature();
 
   useEffect(() => {
     if (!visible) return;
@@ -91,6 +92,16 @@ export function PadSignature({ visible, onFini, onFermer }: { visible: boolean; 
         <Bouton texte="Enregistrer" icone="checkmark" onPress={enregistrer} style={{ flex: 1.3, opacity: traits.length ? 1 : 0.5 }} />
       </View>
       <Bouton texte="Annuler" variante="secondaire" compact onPress={onFermer} style={{ marginTop: 10 }} />
+      {existante && (
+        <Bouton
+          texte="Supprimer ma signature"
+          icone="trash-outline"
+          variante="danger"
+          compact
+          onPress={async () => { await enregistrerSignature(null); onFermer(); }}
+          style={{ marginTop: 10 }}
+        />
+      )}
     </View>
   );
 }
