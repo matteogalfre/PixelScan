@@ -8,7 +8,7 @@ import { Scanner, type Filtre } from '../../modules/scanner';
 import { Attente, Bouton, Curseur, DemandeNom, Entete, Rond, T } from '../components/ui';
 import { getBrouillon, setBrouillon, useBrouillon } from '../lib/brouillon';
 import {
-  creerDoc, fichier, getDoc, majDoc, nomParDefaut, nouvelId, rangerSource, remplacerPage, rendrePage, type Page,
+  creerDoc, fichier, getDoc, majDoc, nomLibre, nomParDefaut, nomPris, nouvelId, rangerSource, remplacerPage, rendrePage, type Page,
 } from '../lib/docs';
 import { CACHE } from '../lib/scan';
 import { c, f, r } from '../theme';
@@ -168,7 +168,14 @@ export default function Filtres() {
         />
       </View>
 
-      <DemandeNom visible={nommer} titre="Nom du document" initial={b.carte ? "Carte d'identité" : nomParDefaut()} onFermer={() => setNommer(false)} onValider={(nom) => enregistrer(nom)} />
+      <DemandeNom
+        visible={nommer}
+        titre="Nom du document"
+        initial={nomLibre(b.carte ? "Carte d'identité" : nomParDefaut())}
+        verifier={(n) => (nomPris(n) ? "Un document porte déjà ce nom" : null)}
+        onFermer={() => setNommer(false)}
+        onValider={(nom) => enregistrer(nom)}
+      />
       {enregistrement && <Attente texte="Enregistrement…" />}
     </View>
   );

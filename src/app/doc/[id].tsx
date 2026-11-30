@@ -9,7 +9,7 @@ import { Export } from '../../components/Export';
 import { GrillePages } from '../../components/GrillePages';
 import { MenuDoc } from '../../components/MenuDoc';
 import { Attente, Bouton, DemandeNom, Entete, Feuille, LigneMenu, Rond, T } from '../../components/ui';
-import { dateCourte, majDoc, nbPages, renommer, useDoc } from '../../lib/docs';
+import { dateCourte, majDoc, nbPages, nomPris, renommer, useDoc } from '../../lib/docs';
 import { depuisGalerie, depuisPdf, scanner } from '../../lib/scan';
 import { c, f, r } from '../../theme';
 
@@ -74,6 +74,7 @@ export default function Document() {
         visible={nommer}
         titre="Renommer"
         initial={doc.nom}
+        verifier={(n) => (nomPris(n, doc.id) ? "Un document porte déjà ce nom" : null)}
         onFermer={() => setNommer(false)}
         onValider={async (nom) => { await renommer(doc.id, nom); setNommer(false); }}
       />

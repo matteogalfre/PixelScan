@@ -207,6 +207,7 @@ export default function Accueil() {
         visible={!!renommerDossierNom}
         titre="Renommer le dossier"
         initial={renommerDossierNom ?? ''}
+        verifier={(n) => (dossiers.some((x) => x !== renommerDossierNom && x.toLocaleLowerCase('fr') === n.toLocaleLowerCase('fr')) ? 'Ce dossier existe déjà' : null)}
         icone="folder-outline"
         onFermer={() => setRenommerDossierNom(null)}
         onValider={async (nom) => {
@@ -220,6 +221,7 @@ export default function Accueil() {
         visible={nouveauDossier}
         titre="Nouveau dossier"
         initial=""
+        verifier={(n) => (dossiers.some((x) => x.toLocaleLowerCase('fr') === n.toLocaleLowerCase('fr')) ? 'Ce dossier existe déjà' : null)}
         indication="Santé, Logement, Administratif…"
         icone="folder-outline"
         libelle="Créer"

@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Export } from '../components/Export';
 import { Attente, DemandeNom, Entete, Feuille, LigneMenu, T, type Icone } from '../components/ui';
 import { setBrouillon, type Brouillon } from '../lib/brouillon';
-import { dupliquerPage, extrairePage, fichier, supprimerPage, tournerPage, useDoc } from '../lib/docs';
+import { dupliquerPage, extrairePage, fichier, nomLibre, nomPris, supprimerPage, tournerPage, useDoc } from '../lib/docs';
 import { c, f, r } from '../theme';
 
 /** Une page d'un document : retoucher le recadrage, le rendu, la partager ou la supprimer. */
@@ -80,7 +80,8 @@ export default function PageEcran() {
       <DemandeNom
         visible={extraire}
         titre="Nom du nouveau document"
-        initial={`${doc.nom} - page ${index + 1}`}
+        initial={nomLibre(`${doc.nom} - page ${index + 1}`)}
+        verifier={(n) => (nomPris(n) ? "Un document porte déjà ce nom" : null)}
         onFermer={() => setExtraire(false)}
         onValider={(nom) => {
           setExtraire(false);

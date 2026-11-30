@@ -58,6 +58,17 @@ export async function chargerDocs() {
   const t = await Scanner.lireTexte(INDEX);
   docs = t ? (JSON.parse(t) as Doc[]) : [];
   charge = true;
+  // documents créés avant la règle « un nom par document » : le plus ancien garde son nom
+  const vus = new Set<string>();
+  let renomme = false;
+  docs = [...docs].sort((a, b) => a.cree - b.cree).map((d) => {
+    let nom = d.nom.trim() || 'Document';
+    for (let n = 2; vus.has(nom.toLocaleLowerCase('fr')); n++) nom = `${d.nom.trim() || 'Document'} (${n})`;
+    vus.add(nom.toLocaleLowerCase('fr'));
+    if (nom !== d.nom) renomme = true;
+    return nom === d.nom ? d : { ...d, nom };
+  });
+  if (renomme) await Scanner.ecrireTexte(INDEX, JSON.stringify(docs));
   notifier();
 }
 
@@ -151,8 +162,25 @@ export async function rangerSource(docId: string, pageId: string, source: string
 
 // ---------- opérations ----------
 
+const cle = (nom: string) => nom.trim().toLocaleLowerCase('fr');
+
+/** Un autre document porte-t-il déjà ce nom (sans tenir compte des majuscules) ? */
+export function nomPris(nom: string, saufId?: string) {
+  return docs.some((d) => d.id !== saufId && cle(d.nom) === cle(nom));
+}
+
+/** Le nom tel quel s'il est libre, sinon « nom (2) », « nom (3) »… */
+export function nomLibre(nom: string, saufId?: string) {
+  const base = nom.trim() || 'Document';
+  if (!nomPris(base, saufId)) return base;
+  let n = 2;
+  while (nomPris(`${base} (${n})`, saufId)) n++;
+  return `${base} (${n})`;
+}
+
 export async function creerDoc(nom: string, pages: Page[], id = nouvelId(), cree = Date.now()): Promise<Doc> {
-  const d: Doc = { id, nom, cree, modifie: Date.now(), pages };
+  // deux documents ne portent jamais le même nom (imports, extraction, création)
+  const d: Doc = { id, nom: nomLibre(nom), cree, modifie: Date.now(), pages };
   await sauver([d, ...docs]);
   return d;
 }
@@ -162,7 +190,7 @@ export async function majDoc(id: string, f: (d: Doc) => Doc) {
 }
 
 export async function renommer(id: string, nom: string) {
-  await majDoc(id, (d) => ({ ...d, nom }));
+  await majDoc(id, (d) => ({ ...d, nom: nomLibre(nom, id) }));
 }
 
 async function supprimerFichiersPage(p: Page) {

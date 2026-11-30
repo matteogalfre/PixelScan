@@ -2,14 +2,14 @@
   "expo": {
     "name": "PixelScan",
     "slug": "pixelscan",
-    "version": "0.2.2",
+    "version": "0.2.3",
     "orientation": "portrait",
     "scheme": "pixelscan",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0B0C10",
     "android": {
       "package": "com.matteogalfre.pixelscan",
-      "versionCode": 4,
+      "versionCode": 5,
       "permissions": [
         "android.permission.CAMERA"
       ],

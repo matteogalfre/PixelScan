@@ -37,6 +37,31 @@ export default function Annoter() {
   const [historique, setHistorique] = useState<Record<string, Annotation[]>[]>([]);
   const [garder, setGarder] = useState(false);
   const favoris = useFavoris();
+  const boites = useRef<Record<string, { w: number; h: number }>>({});
+  // Pincer à deux doigts n'importe où sur la page agrandit l'élément choisi (ou le dernier posé) :
+  // utile quand la signature est trop petite pour y poser deux doigts.
+  const geste2 = useRef({ cible: undefined as Annotation | undefined, rect: { x: 0, y: 0, w: 0, h: 0 }, maj: (_i: string, _p: Partial<Annotation>, _e?: boolean) => {}, memoriser: () => {}, choisir: (_i: string) => {} });
+  const pinceZone = useRef<Pince | null>(null);
+  const deuxDoigts = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponderCapture: (e) => e.nativeEvent.touches.length >= 2 && !!geste2.current.cible,
+    onMoveShouldSetPanResponderCapture: (e) => e.nativeEvent.touches.length >= 2 && !!geste2.current.cible,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => { pinceZone.current = null; },
+    onPanResponderMove: (e) => {
+      const doigts = e.nativeEvent.touches;
+      const { cible, rect: rr } = geste2.current;
+      if (doigts.length < 2 || !cible || !rr.w) return;
+      if (!pinceZone.current) {
+        const b = boites.current[cible.id] ?? { w: 0, h: 0 };
+        pinceZone.current = { d0: ecart(doigts), a: cible, bw: b.w / rr.w, bh: b.h / rr.h };
+        geste2.current.memoriser();
+        geste2.current.choisir(cible.id);
+      }
+      geste2.current.maj(cible.id, pincer(pinceZone.current, ecart(doigts) / Math.max(1, pinceZone.current.d0)), false);
+    },
+    onPanResponderRelease: () => { pinceZone.current = null; },
+    onPanResponderTerminate: () => { pinceZone.current = null; },
+  }), []);
 
   const page = doc?.pages[Math.min(i, (doc?.pages.length ?? 1) - 1)];
   const elements = page ? edits[page.id] ?? [] : [];
@@ -111,6 +136,7 @@ export default function Annoter() {
   };
 
   const sel = elements.find((a) => a.id === choisi);
+  geste2.current = { cible: sel ?? elements[elements.length - 1], rect, maj, memoriser, choisir: setChoisi };
 
   return (
     <View style={s.plein}>
@@ -129,6 +155,7 @@ export default function Annoter() {
         )}
       </Entete>
 
+      <View style={s.plein} {...deuxDoigts.panHandlers}>
       <Pressable style={s.plein} onPress={() => setChoisi(null)} onLayout={(e: LayoutChangeEvent) => setZone({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {fonds[page.id] && (
           <Image
@@ -150,9 +177,11 @@ export default function Annoter() {
             onChanger={(p) => maj(a.id, p, false)}
             onEditer={() => a.type === 'texte' && setTexte({ id: a.id, initial: a.texte ?? '' })}
             onSupprimer={() => { changer((l) => l.filter((x) => x.id !== a.id)); setChoisi(null); }}
+            onBoite={(b) => { boites.current[a.id] = b; }}
           />
         ))}
       </Pressable>
+      </View>
 
       <View style={[s.panneau, { paddingBottom: ins.bottom + 14 }]}>
         {sel?.type === 'texte' ? (
@@ -167,7 +196,7 @@ export default function Annoter() {
             </Pressable>
           </View>
         ) : sel ? (
-          <T v="petit" style={{ textAlign: 'center' }}>Glissez pour déplacer · coin pour agrandir</T>
+          <T v="petit" style={{ textAlign: 'center' }}>Glissez pour déplacer · pincez à deux doigts pour agrandir</T>
         ) : (
           <T v="petit" style={{ textAlign: 'center' }}>Ajoutez une signature ou du texte, puis placez-le</T>
         )}
@@ -240,35 +269,82 @@ export default function Annoter() {
   );
 }
 
+type Pince = { d0: number; a: Annotation; bw: number; bh: number };
+
+/** Écart entre deux doigts. */
+const ecart = (t: readonly { pageX: number; pageY: number }[]) => Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY);
+
+/**
+ * Agrandit / réduit un élément d'un facteur k en gardant son centre en place.
+ * bw, bh : taille de sa boîte au début du geste, en fraction de la page.
+ */
+function pincer(p: Pince, k: number): Partial<Annotation> {
+  const borne = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+  const a = p.a;
+  let f = k;
+  const maj: Partial<Annotation> = {};
+  if (a.type === 'signature') {
+    const l = borne((a.largeur ?? 0.3) * k, 0.05, 0.95);
+    f = l / (a.largeur ?? 0.3);
+    maj.largeur = l;
+  } else {
+    const tl = borne((a.taille ?? 0.04) * k, 0.012, 0.2);
+    f = tl / (a.taille ?? 0.04);
+    maj.taille = tl;
+  }
+  const cx = a.x + p.bw / 2, cy = a.y + p.bh / 2;
+  maj.x = borne(cx - (p.bw * f) / 2, -0.02, 0.98);
+  maj.y = borne(cy - (p.bh * f) / 2, -0.02, 0.98);
+  return maj;
+}
+
 /** Un élément posé : glisser pour déplacer, poignée pour agrandir, croix pour retirer. */
-function Element({ a, rect, signature, choisi, onChoisir, onDebut, onChanger, onEditer, onSupprimer }: {
+function Element({ a, rect, signature, choisi, onChoisir, onDebut, onChanger, onEditer, onSupprimer, onBoite }: {
   a: Annotation; rect: Rect; signature: Signature | null; choisi: boolean; onDebut: () => void;
   onChoisir: () => void; onChanger: (p: Partial<Annotation>) => void; onEditer: () => void; onSupprimer: () => void;
+  onBoite: (b: { w: number; h: number }) => void;
 }) {
   const [boite, setBoite] = useState({ w: 0, h: 0 });
   const vivant = useRef({ a, rect, choisi, boite, onChoisir, onChanger, onEditer, onDebut });
   vivant.current = { a, rect, choisi, boite, onChoisir, onChanger, onEditer, onDebut };
-  const depart = useRef({ x: 0, y: 0, l: 0, t: 0, w: 0 });
+  const depart = useRef({ x: 0, y: 0, l: 0, t: 0, w: 0, gx: 0, gy: 0 });
+  const pince = useRef<Pince | null>(null);
+  const aPince = useRef(false);
 
+  // Un doigt : déplacer. Deux doigts : agrandir / réduire (le centre reste en place).
   const deplacer = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => {
       const { a: x } = vivant.current;
-      depart.current = { x: x.x, y: x.y, l: x.largeur ?? 0, t: x.taille ?? 0, w: 0 };
+      depart.current = { x: x.x, y: x.y, l: x.largeur ?? 0, t: x.taille ?? 0, w: 0, gx: 0, gy: 0 };
+      pince.current = null; aPince.current = false;
       vivant.current.onDebut();
       if (!vivant.current.choisi) vivant.current.onChoisir();
     },
-    onPanResponderMove: (_, g) => {
-      const { rect: rr } = vivant.current;
+    onPanResponderMove: (e, g) => {
+      const { rect: rr, a: x, boite: b } = vivant.current;
+      const doigts = e.nativeEvent.touches;
+      if (doigts.length >= 2) {
+        if (!pince.current) pince.current = { d0: ecart(doigts), a: x, bw: b.w / rr.w, bh: b.h / rr.h };
+        aPince.current = true;
+        vivant.current.onChanger(pincer(pince.current, ecart(doigts) / Math.max(1, pince.current.d0)));
+        return;
+      }
+      if (pince.current) {
+        // retour à un doigt : on repart d'ici, sans saut
+        pince.current = null;
+        depart.current = { ...depart.current, x: x.x, y: x.y, gx: g.dx, gy: g.dy };
+      }
       vivant.current.onChanger({
-        x: Math.min(0.98, Math.max(-0.02, depart.current.x + g.dx / rr.w)),
-        y: Math.min(0.98, Math.max(-0.02, depart.current.y + g.dy / rr.h)),
+        x: Math.min(0.98, Math.max(-0.02, depart.current.x + (g.dx - depart.current.gx) / rr.w)),
+        y: Math.min(0.98, Math.max(-0.02, depart.current.y + (g.dy - depart.current.gy) / rr.h)),
       });
     },
     onPanResponderRelease: (_, g) => {
-      if (Math.abs(g.dx) < 4 && Math.abs(g.dy) < 4 && vivant.current.choisi) vivant.current.onEditer();
+      if (!aPince.current && Math.abs(g.dx) < 4 && Math.abs(g.dy) < 4 && vivant.current.choisi) vivant.current.onEditer();
+      pince.current = null;
     },
   }), []);
 
@@ -278,7 +354,7 @@ function Element({ a, rect, signature, choisi, onChoisir, onDebut, onChanger, on
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => {
       const { a: x, boite: b } = vivant.current;
-      depart.current = { x: x.x, y: x.y, l: x.largeur ?? 0, t: x.taille ?? 0, w: b.w };
+      depart.current = { x: x.x, y: x.y, l: x.largeur ?? 0, t: x.taille ?? 0, w: b.w, gx: 0, gy: 0 };
       vivant.current.onDebut();
     },
     onPanResponderMove: (_, g) => {
@@ -323,7 +399,10 @@ function Element({ a, rect, signature, choisi, onChoisir, onDebut, onChanger, on
   }
 
   return (
-    <View style={{ position: 'absolute', left, top }} onLayout={(e) => setBoite({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+    <View
+      style={{ position: 'absolute', left, top }}
+      onLayout={(e) => { const b = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }; setBoite(b); onBoite(b); }}
+    >
       <View {...deplacer.panHandlers} style={[s.element, choisi && s.elementChoisi]}>{contenu}</View>
       {choisi && (
         <>

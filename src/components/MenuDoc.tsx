@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import {
-  creerDossier, dateCourte, fichier, fusionner, nbPages, rangerDoc, renommer, supprimerDoc, useDocs, useDossiers, type Doc,
+  creerDossier, dateCourte, fichier, fusionner, nbPages, nomPris, rangerDoc, renommer, supprimerDoc, useDocs, useDossiers, type Doc,
 } from '../lib/docs';
 import { c, r } from '../theme';
 import { Export } from './Export';
@@ -106,6 +106,7 @@ export function MenuDoc({ doc, onFermer, apresSuppression, apresFusion }: {
         visible={nommer}
         titre="Renommer"
         initial={cible?.nom ?? ''}
+        verifier={(n) => (nomPris(n, cible?.id) ? "Un document porte déjà ce nom" : null)}
         onFermer={() => setNommer(false)}
         onValider={async (nom) => { if (cible) await renommer(cible.id, nom); setNommer(false); }}
       />
@@ -113,6 +114,7 @@ export function MenuDoc({ doc, onFermer, apresSuppression, apresFusion }: {
         visible={nouveauDossier}
         titre="Nouveau dossier"
         initial=""
+        verifier={(n) => (dossiers.some((x) => x.toLocaleLowerCase('fr') === n.toLocaleLowerCase('fr')) ? 'Ce dossier existe déjà' : null)}
         indication="Santé, Logement, Administratif…"
         icone="folder-outline"
         libelle="Créer"

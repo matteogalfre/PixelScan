@@ -196,9 +196,11 @@ export function Curseur({ libelle, icone, valeur, onChange }: { libelle: string;
  * dans une Modal. Une couche posée au-dessus de l'écran le reçoit tout de suite.
  * À placer en dernier enfant de l'écran.
  */
-export function DemandeNom({ visible, titre, initial, onValider, onFermer, multiligne, indication, icone = 'document-text-outline', libelle = 'Valider', enPlus }: {
+export function DemandeNom({ visible, titre, initial, onValider, onFermer, multiligne, indication, icone = 'document-text-outline', libelle = 'Valider', enPlus, verifier }: {
   visible: boolean; titre: string; initial: string; onValider: (nom: string) => void; onFermer: () => void;
   multiligne?: boolean; indication?: string; icone?: Icone; libelle?: string; enPlus?: ReactNode;
+  /** Rend un message si la valeur n'est pas acceptable (ex. nom déjà pris). */
+  verifier?: (valeur: string) => string | null;
 }) {
   const [nom, setNom] = useState(initial);
   const champ = useRef<TextInput>(null);
@@ -214,12 +216,13 @@ export function DemandeNom({ visible, titre, initial, onValider, onFermer, multi
     return () => { clearTimeout(t); h.remove(); };
   }, [visible]);
   if (!visible) return null;
-  const ok = nom.trim().length > 0;
+  const erreur = nom.trim() ? verifier?.(nom.trim()) ?? null : null;
+  const ok = nom.trim().length > 0 && !erreur;
   return (
     <Pressable style={[StyleSheet.absoluteFill, s.voile, { justifyContent: 'flex-start', paddingTop: '20%', paddingHorizontal: 22, zIndex: 50, elevation: 50 }]} onPress={onFermer}>
       <Pressable style={s.boite} onPress={() => {}}>
         <T v="sous">{titre}</T>
-        <View style={[s.champCadre, multiligne && { alignItems: 'flex-start', paddingTop: 14 }]}>
+        <View style={[s.champCadre, multiligne && { alignItems: 'flex-start', paddingTop: 14 }, erreur && { borderColor: c.danger }]}>
           <Ionicons name={icone} size={20} color={c.doux} />
           <TextInput
             ref={champ}
@@ -238,6 +241,12 @@ export function DemandeNom({ visible, titre, initial, onValider, onFermer, multi
           />
           {nom.length > 0 && <Rond nom="close-circle" taille={20} couleur={c.pale} onPress={() => setNom('')} style={{ width: 32, height: 32 }} />}
         </View>
+        {erreur && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -8 }}>
+            <Ionicons name="alert-circle" size={16} color={c.danger} />
+            <T v="petit" style={{ color: c.danger }}>{erreur}</T>
+          </View>
+        )}
         {enPlus}
         <View style={s.boiteActions}>
           <Bouton texte="Annuler" variante="secondaire" compact onPress={onFermer} style={{ flex: 1 }} />
