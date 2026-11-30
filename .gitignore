@@ -1,0 +1,16 @@
+node_modules/
+.expo/
+dist/
+/android/
+/ios/
+*.apk
+*.aab
+expo-env.d.ts
+.DS_Store
+.claude/
+.kotlin/
+modules/*/android/build/
+modules/*/android/.gradle/
+*.jks
+*.keystore
+signing/

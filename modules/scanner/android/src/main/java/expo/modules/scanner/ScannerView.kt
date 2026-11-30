@@ -1,0 +1,279 @@
+package expo.modules.scanner
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.os.SystemClock
+import android.util.Size
+import android.widget.FrameLayout
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleOwner
+import expo.modules.kotlin.AppContext
+import expo.modules.kotlin.viewevent.EventDispatcher
+import expo.modules.kotlin.views.ExpoView
+import org.opencv.core.CvType
+import org.opencv.core.Mat
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import kotlin.math.abs
+import kotlin.math.max
+
+class ScannerView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+  override val shouldUseAndroidLayout = true
+
+  private val onDetection by EventDispatcher()
+  private val onCapture by EventDispatcher()
+
+  private val conteneur = FrameLayout(context)
+  private val apercu = PreviewView(context).apply {
+    scaleType = PreviewView.ScaleType.FILL_CENTER
+    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+  }
+  private val cadre = Cadre(context)
+
+  private val analyse: ExecutorService = Executors.newSingleThreadExecutor()
+  private var fournisseur: ProcessCameraProvider? = null
+  private var camera: Camera? = null
+  private var prise: ImageCapture? = null
+
+  var autoCapture = true
+  private var torche = false
+
+  // État de la détection (fil d'analyse)
+  private var coins: FloatArray? = null        // normalisés, lissés
+  private var depuisStable = 0L                 // instant où la feuille s'est immobilisée
+  private var derniereVue = 0L                  // dernière détection réussie
+  private var verrou = false                    // après une prise auto : attendre une autre feuille
+  private var coinsPrise: FloatArray? = null
+  private var dernierePrise = 0L
+  @Volatile private var enPrise = false
+  private var etatEmis = ""
+  private var imageW = 0                        // dimensions de l'image d'analyse, à l'endroit
+  private var imageH = 0
+
+  init {
+    conteneur.addView(apercu, FrameLayout.LayoutParams(-1, -1))
+    conteneur.addView(cadre, FrameLayout.LayoutParams(-1, -1))
+    addView(conteneur, LayoutParams(-1, -1))
+  }
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    demarrer()
+  }
+
+  override fun onDetachedFromWindow() {
+    super.onDetachedFromWindow()
+    fournisseur?.unbindAll()
+    camera = null
+  }
+
+  fun setTorch(on: Boolean) {
+    torche = on
+    camera?.cameraControl?.enableTorch(on)
+  }
+
+  private fun demarrer() {
+    val proprio = appContext.currentActivity as? LifecycleOwner ?: return
+    val futur = ProcessCameraProvider.getInstance(context)
+    futur.addListener({
+      val pcp = futur.get()
+      fournisseur = pcp
+      val format43 = AspectRatioStrategy(androidx.camera.core.AspectRatio.RATIO_4_3, AspectRatioStrategy.FALLBACK_RULE_AUTO)
+      val preview = Preview.Builder()
+        .setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(format43).build())
+        .build()
+        .also { it.surfaceProvider = apercu.surfaceProvider }
+      val analyseur = ImageAnalysis.Builder()
+        .setResolutionSelector(
+          ResolutionSelector.Builder()
+            .setAspectRatioStrategy(format43)
+            .setResolutionStrategy(ResolutionStrategy(Size(960, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+            .build()
+        )
+        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+        .build()
+        .also { it.setAnalyzer(analyse, ::analyser) }
+      val capture = ImageCapture.Builder()
+        .setResolutionSelector(
+          ResolutionSelector.Builder()
+            .setAspectRatioStrategy(format43)
+            .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+            .build()
+        )
+        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+        .build()
+      prise = capture
+      try {
+        pcp.unbindAll()
+        camera = pcp.bindToLifecycle(proprio, CameraSelector.DEFAULT_BACK_CAMERA, preview, analyseur, capture)
+        camera?.cameraControl?.enableTorch(torche)
+      } catch (e: Exception) {
+        onDetection(mapOf("found" to false, "stable" to false, "error" to (e.message ?: "camera")))
+      }
+    }, ContextCompat.getMainExecutor(context))
+  }
+
+  // ---------- analyse en direct ----------
+
+  private fun analyser(image: ImageProxy) {
+    try {
+      val plan = image.planes[0]
+      val w = image.width
+      val h = image.height
+      val buf = plan.buffer
+      val pas = plan.rowStride
+      val octets = ByteArray(w * h)
+      if (pas == w) buf.get(octets, 0, w * h)
+      else for (y in 0 until h) { buf.position(y * pas); buf.get(octets, y * w, w) }
+      val brut = Mat(h, w, CvType.CV_8UC1)
+      brut.put(0, 0, octets)
+      val droit = Detecteur.tourner(brut, image.imageInfo.rotationDegrees)
+      imageW = droit.cols(); imageH = droit.rows()
+      val trouve = Detecteur.detecter(droit)
+      if (droit !== brut) droit.release()
+      brut.release()
+      suivre(trouve)
+    } catch (_: Throwable) {
+    } finally {
+      image.close()
+    }
+  }
+
+  private fun ecart(a: FloatArray, b: FloatArray): Float {
+    var m = 0f
+    for (i in 0 until 8) m = max(m, abs(a[i] - b[i]))
+    return m
+  }
+
+  private fun suivre(trouve: FloatArray?) {
+    val maintenant = SystemClock.elapsedRealtime()
+    val precedent = coins
+    if (trouve != null) {
+      derniereVue = maintenant
+      if (precedent == null || ecart(precedent, trouve) > 0.12f) {
+        coins = trouve
+        depuisStable = maintenant
+      } else {
+        val lisse = FloatArray(8) { precedent[it] * 0.5f + trouve[it] * 0.5f }
+        if (ecart(precedent, trouve) > 0.02f) depuisStable = maintenant
+        coins = lisse
+      }
+    } else if (maintenant - derniereVue > 350) {
+      coins = null
+      depuisStable = maintenant
+    }
+
+    val c = coins
+    // déverrouiller la prise auto quand la feuille a changé ou disparu
+    if (verrou) {
+      val cp = coinsPrise
+      if (c == null || cp == null || ecart(c, cp) > 0.08f) verrou = false
+    }
+    val immobile = if (c != null) maintenant - depuisStable else 0L
+    val stable = c != null && immobile >= 250
+    val progression = if (c != null && autoCapture && !verrou) ((immobile - 250) / 900f).coerceIn(0f, 1f) else 0f
+    cadre.progression = progression
+    cadre.viser(c?.let { versVue(it) })
+
+    val etat = "${c != null}|$stable|$verrou"
+    if (etat != etatEmis) {
+      etatEmis = etat
+      post { onDetection(mapOf("found" to (c != null), "stable" to stable, "waiting" to verrou)) }
+    }
+
+    if (autoCapture && !verrou && !enPrise && c != null && progression >= 1f && maintenant - dernierePrise > 1200) {
+      verrou = true
+      coinsPrise = c.copyOf()
+      post { prendre(true) }
+    }
+  }
+
+  /** Coins normalisés de l'image d'analyse → pixels de l'aperçu (FILL_CENTER). */
+  private fun versVue(n: FloatArray): FloatArray {
+    val vw = conteneur.width.toFloat()
+    val vh = conteneur.height.toFloat()
+    if (vw == 0f || imageW == 0) return FloatArray(8)
+    val s = max(vw / imageW, vh / imageH)
+    val dw = imageW * s
+    val dh = imageH * s
+    val ox = (vw - dw) / 2
+    val oy = (vh - dh) / 2
+    return FloatArray(8) { if (it % 2 == 0) n[it] * dw + ox else n[it] * dh + oy }
+  }
+
+  // ---------- prise de vue ----------
+
+  fun capture() = post { prendre(false) }
+
+  private fun prendre(auto: Boolean) {
+    val ic = prise ?: return
+    if (enPrise) return
+    enPrise = true
+    dernierePrise = SystemClock.elapsedRealtime()
+    val coinsDirect = coins?.copyOf()
+    onDetection(mapOf("found" to (coinsDirect != null), "stable" to true, "capturing" to true))
+    ic.takePicture(analyse, object : ImageCapture.OnImageCapturedCallback() {
+      override fun onCaptureSuccess(image: ImageProxy) {
+        try {
+          val rot = image.imageInfo.rotationDegrees
+          var bmp = image.toBitmap()
+          image.close()
+          if (rot != 0) {
+            val m = Matrix().apply { postRotate(rot.toFloat()) }
+            val r = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+            bmp.recycle(); bmp = r
+          }
+          // Détection refaite sur la photo nette ; à défaut, les coins du direct.
+          val petite = reduire(bmp, 1000)
+          val c = Detecteur.detecter(petite) ?: coinsDirect
+          if (petite !== bmp) petite.recycle()
+          val dossier = File(context.cacheDir, "prises").apply { mkdirs() }
+          val f = File(dossier, "p_${System.currentTimeMillis()}.jpg")
+          FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+          val w = bmp.width; val h = bmp.height
+          bmp.recycle()
+          val resultat = mapOf(
+            "uri" to "file://${f.absolutePath}",
+            "width" to w, "height" to h,
+            "corners" to (c?.map { it.toDouble() } ?: listOf(0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0)),
+            "detected" to (c != null),
+            "auto" to auto,
+          )
+          post { onCapture(resultat) }
+        } catch (e: Throwable) {
+          post { onCapture(mapOf("error" to (e.message ?: "capture"))) }
+        } finally {
+          enPrise = false
+          etatEmis = ""
+        }
+      }
+
+      override fun onError(e: ImageCaptureException) {
+        enPrise = false
+        etatEmis = ""
+        post { onCapture(mapOf("error" to (e.message ?: "capture"))) }
+      }
+    })
+  }
+
+  private fun reduire(b: Bitmap, cote: Int): Bitmap {
+    val s = cote.toFloat() / max(b.width, b.height)
+    if (s >= 1f) return b
+    return Bitmap.createScaledBitmap(b, (b.width * s).toInt(), (b.height * s).toInt(), true)
+  }
+}
