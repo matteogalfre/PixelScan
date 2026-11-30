@@ -4,6 +4,8 @@ import { Scanner } from '../../modules/scanner';
 /** Textes souvent posés sur les formulaires (nom, adresse, « Lu et approuvé »…), gardés dans l'app. */
 const FICHIER = `${Scanner.dossier()}/favoris.json`;
 let liste: string[] | undefined;
+/** Toujours le même tableau tant que rien n'est chargé : useSyncExternalStore exige un instantané stable. */
+const AUCUN: string[] = [];
 const abonnes = new Set<() => void>();
 
 async function charger() {
@@ -26,6 +28,6 @@ export const retirerFavori = (t: string) => sauver((liste ?? []).filter((x) => x
 export function useFavoris(): string[] {
   return useSyncExternalStore(
     (f) => { abonnes.add(f); charger(); return () => abonnes.delete(f); },
-    () => liste ?? [],
+    () => liste ?? AUCUN,
   );
 }
