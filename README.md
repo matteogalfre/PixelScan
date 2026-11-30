@@ -18,9 +18,10 @@ Obtainium installe les mises à jour directement depuis les releases de ce dép�
 - **Carte d'identité** : recto et verso réunis à taille réelle sur une page A4
 - **Recadrage** à la main (8 poignées, loupe), rotation
 - **Rendus** : Original, Auto (ombres retirées), Net N&B, Lumineux ; luminosité et contraste
-- **Signer et remplir** : signature dessinée une fois puis posée en un geste, texte (police, gras, textes favoris), date, coche
+- **Annoter** : signature dessinée une fois puis posée en un geste, texte (police, gras, textes favoris), date, coche ; deux doigts pour agrandir et pivoter
 - **Pages** : glisser pour réordonner, tourner, dupliquer, extraire en document, fusionner deux documents
-- **Dossiers** pour ranger les documents
+- **Dossiers** avec icône et couleur pour ranger les documents
+- **Outils PDF** (sans perte, texte et liens conservés) : fusionner, organiser les pages (retirer, réordonner, pivoter, extraire), compresser, protéger ou déverrouiller par mot de passe, images en PDF, PDF en images, numéroter les pages
 - **Import** de photos et de PDF, ou partage direct vers PixelScan depuis n'importe quelle app
 - **Export** PDF (pages A4) ou JPEG, en quatre qualités : partage ou Téléchargements/PixelScan
 - **Verrou par empreinte** ; pas d'aperçu des documents dans les apps récentes
