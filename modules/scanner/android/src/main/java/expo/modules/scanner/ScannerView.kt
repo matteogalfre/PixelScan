@@ -160,7 +160,11 @@ class ScannerView(context: Context, appContext: AppContext) : ExpoView(context, 
       brut.release()
       val droit = Detecteur.tourner(petit, image.imageInfo.rotationDegrees)
       imageW = droit.cols(); imageH = droit.rows()
-      val trouve = Detecteur.detecterRgba(droit, 560.0)
+      // Le modèle une image sur deux ; entre-temps, on recale juste le cadre précédent sur
+      // les bords de la nouvelle image (≈ 3 fois plus rapide) : le cadre suit deux fois plus souvent.
+      val precedent = coins
+      val trouve = if (nbImages % 2 == 1 && precedent != null) Detecteur.recalerRgba(droit, precedent)
+        else Detecteur.detecterRgba(droit, 560.0)
       if (droit !== petit) droit.release()
       petit.release()
       suivre(trouve)

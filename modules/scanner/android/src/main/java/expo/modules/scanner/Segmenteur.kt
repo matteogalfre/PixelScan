@@ -12,7 +12,12 @@ import org.opencv.core.Scalar
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import org.tensorflow.lite.Interpreter
+import org.tensorflow.lite.gpu.CompatibilityList
+import org.tensorflow.lite.gpu.GpuDelegate
+import android.os.SystemClock
 import java.nio.ByteBuffer
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import java.nio.ByteOrder
 import kotlin.math.max
 
@@ -35,22 +40,52 @@ object Segmenteur {
   private var sortie: ByteBuffer? = null
   private var echec = false
 
-  @Synchronized
-  fun init(ctx: Context): Boolean {
+  /**
+   * Toute l'inférence passe par ce fil unique : le délégué GPU doit tourner sur le fil
+   * qui l'a créé. Le direct, la photo et l'import partagent donc ce fil.
+   */
+  private val fil = Executors.newSingleThreadExecutor { r -> Thread(r, "pixelscan-modele") }
+  private var gpu: GpuDelegate? = null
+  var surGpu = false
+    private set
+  private var nb = 0
+  private var cumulMs = 0L
+
+  fun init(ctx: Context): Boolean = fil.submit(Callable { initSurFil(ctx) }).get()
+
+  private fun initSurFil(ctx: Context): Boolean {
     if (interprete != null) return true
     if (echec) return false
     return try {
       val octets = ctx.assets.open("fairscan-segmentation-model.tflite").use { it.readBytes() }
       val modele = ByteBuffer.allocateDirect(octets.size).order(ByteOrder.nativeOrder()).put(octets)
       modele.rewind()
-      val i = Interpreter(modele, Interpreter.Options().apply { numThreads = 4 })
+      var i: Interpreter? = null
+      // 1) carte graphique si l'appareil la prend en charge
+      try {
+        // la liste de compatibilité ignore certains GPU récents (Xclipse du S24) : on essaie
+        // quand même, et une inférence d'essai valide le délégué avant de s'en servir
+        val compat = CompatibilityList()
+        val d = if (compat.isDelegateSupportedOnThisDevice) GpuDelegate(compat.bestOptionsForThisDevice) else GpuDelegate()
+        val essai = Interpreter(modele, Interpreter.Options().addDelegate(d))
+        val e0 = essai.getInputTensor(0).shape(); val s0 = essai.getOutputTensor(0).shape()
+        val ein = ByteBuffer.allocateDirect(4 * e0[1] * e0[2] * 3).order(ByteOrder.nativeOrder())
+        val sout = ByteBuffer.allocateDirect(4 * s0[1] * s0[2]).order(ByteOrder.nativeOrder())
+        essai.run(ein, sout)
+        i = essai; gpu = d; surGpu = true
+      } catch (t: Throwable) {
+        Log.w(TAG, "GPU indisponible, passage au processeur", t)
+        gpu?.close(); gpu = null; surGpu = false; i = null
+      }
+      // 2) sinon le processeur
+      if (i == null) { modele.rewind(); i = Interpreter(modele, Interpreter.Options().apply { numThreads = 4 }) }
       val e = i.getInputTensor(0).shape()   // [1, H, W, 3]
       val s = i.getOutputTensor(0).shape()  // [1, H, W, 1]
       entreeH = e[1]; entreeW = e[2]; sortieH = s[1]; sortieW = s[2]
       entree = ByteBuffer.allocateDirect(4 * entreeW * entreeH * 3).order(ByteOrder.nativeOrder())
       sortie = ByteBuffer.allocateDirect(4 * sortieW * sortieH).order(ByteOrder.nativeOrder())
       interprete = i
-      Log.i(TAG, "modèle chargé : entrée ${entreeW}x$entreeH, sortie ${sortieW}x$sortieH")
+      Log.i(TAG, "modèle chargé sur ${if (surGpu) "GPU" else "processeur"} : entrée ${entreeW}x$entreeH")
       true
     } catch (t: Throwable) {
       Log.e(TAG, "modèle indisponible, repli sur la détection classique", t)
@@ -60,9 +95,11 @@ object Segmenteur {
   }
 
   /** Carte de probabilité (CV_32F, sortieH×sortieW) pour une image RGB 8 bits à l'endroit. */
-  @Synchronized
-  private fun carte(rgb: Mat): Mat? {
+  private fun carte(rgb: Mat): Mat? = fil.submit(Callable { carteSurFil(rgb) }).get()
+
+  private fun carteSurFil(rgb: Mat): Mat? {
     val i = interprete ?: return null
+    val debut = SystemClock.elapsedRealtime()
     val petit = Mat()
     Imgproc.resize(rgb, petit, Size(entreeW.toDouble(), entreeH.toDouble()), 0.0, 0.0, Imgproc.INTER_LINEAR)
     val flottant = Mat()
@@ -73,7 +110,12 @@ object Segmenteur {
     flottant.release()
     val e = entree!!; e.rewind(); e.asFloatBuffer().put(valeurs)
     val s = sortie!!; s.rewind()
-    i.run(e, s)
+    try {
+      i.run(e, s)
+    } catch (t: Throwable) {
+      Log.e(TAG, "inférence en échec", t)
+      return null
+    }
     s.rewind()
     val proba = FloatArray(sortieW * sortieH)
     s.asFloatBuffer().get(proba)
@@ -81,6 +123,8 @@ object Segmenteur {
     m.put(0, 0, proba)
     Core.min(m, Scalar(1.0), m)
     Core.max(m, Scalar(0.0), m)
+    cumulMs += SystemClock.elapsedRealtime() - debut
+    if (++nb % 60 == 0) { Log.d(TAG, "modèle : ${cumulMs / 60} ms (${if (surGpu) "GPU" else "processeur"})"); cumulMs = 0 }
     return m
   }
 

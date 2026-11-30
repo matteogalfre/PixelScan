@@ -50,6 +50,8 @@ export default function Layout() {
     chargerDocs().then(() => setPret(true));
     // fichiers temporaires d'un export ou d'un scan précédent
     Scanner.supprimer(`${RACINE}/../cache_export`);
+    // photos d'un scan interrompu (app fermée, scan abandonné)
+    Scanner.supprimer(`${RACINE}/../brouillon`);
     deverrouiller();
     const sub = AppState.addEventListener('change', (e) => {
       if (e === 'background') parti.current = Date.now();

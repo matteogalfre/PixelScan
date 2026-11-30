@@ -3,11 +3,11 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MenuDoc, ouvrirDoc } from '../components/MenuDoc';
-import { Attente, Feuille, LigneMenu, Rond, T } from '../components/ui';
-import { dateCourte, fichier, useDocs, type Doc } from '../lib/docs';
+import { Attente, DemandeNom, Feuille, LigneMenu, Rond, T } from '../components/ui';
+import { creerDossier, dateCourte, fichier, renommerDossier, useDocs, useDossiers, type Doc } from '../lib/docs';
 import { depuisGalerie, depuisPdf, scanner } from '../lib/scan';
 import { c, degradeAccent, f, r } from '../theme';
 
@@ -28,6 +28,11 @@ export default function Accueil() {
   const [menu, setMenu] = useState<Doc | undefined>();
   const [importer, setImporter] = useState(false);
   const [attente, setAttente] = useState<string | null>(null);
+  const dossiers = useDossiers();
+  const [dossier, setDossier] = useState<string | null>(null);
+  const [gererDossier, setGererDossier] = useState<string | null>(null);
+  const [renommerDossierNom, setRenommerDossierNom] = useState<string | null>(null);
+  const [nouveauDossier, setNouveauDossier] = useState(false);
 
   const importerPdf = async () => {
     setImporter(false);
@@ -41,12 +46,13 @@ export default function Accueil() {
 
   const liste = useMemo(() => {
     const q = recherche.trim().toLowerCase();
-    const l = q ? docs.filter((d) => d.nom.toLowerCase().includes(q)) : [...docs];
+    const dansDossier = dossier ? docs.filter((d) => d.dossier === dossier) : docs;
+    const l = q ? dansDossier.filter((d) => d.nom.toLowerCase().includes(q)) : [...dansDossier];
     if (tri === 'recent') l.sort((a, b) => b.cree - a.cree);
     else if (tri === 'ancien') l.sort((a, b) => a.cree - b.cree);
     else l.sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
     return l;
-  }, [docs, recherche, tri]);
+  }, [docs, recherche, tri, dossier]);
 
   const larg = (width - 20 * 2 - 14) / 2;
   const pages = docs.reduce((n, d) => n + d.pages.length, 0);
@@ -91,6 +97,28 @@ export default function Accueil() {
                 </Pressable>
               </View>
             )}
+            {docs.length > 0 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.dossiers} style={{ marginHorizontal: -20 }}>
+                <Pressable onPress={() => setDossier(null)} style={[s.dossier, !dossier && s.dossierActif]}>
+                  <T style={[s.dossierTexte, !dossier && { color: c.fond }]}>Tous</T>
+                </Pressable>
+                {dossiers.map((nom) => {
+                  const actif = dossier === nom;
+                  const n = docs.filter((d) => d.dossier === nom).length;
+                  return (
+                    <Pressable key={nom} onPress={() => setDossier(actif ? null : nom)} onLongPress={() => setGererDossier(nom)} style={[s.dossier, actif && s.dossierActif]}>
+                      <Ionicons name={actif ? 'folder-open' : 'folder-outline'} size={15} color={actif ? c.fond : c.doux} />
+                      <T style={[s.dossierTexte, actif && { color: c.fond }]}>{nom}</T>
+                      <T style={[s.dossierNombre, actif && { color: c.fond }]}>{n}</T>
+                    </Pressable>
+                  );
+                })}
+                <Pressable onPress={() => setNouveauDossier(true)} style={[s.dossier, { borderStyle: 'dashed' }]} accessibilityLabel="Nouveau dossier">
+                  <Ionicons name="add" size={17} color={c.doux} />
+                  {dossiers.length === 0 && <T style={s.dossierTexte}>Dossier</T>}
+                </Pressable>
+              </ScrollView>
+            )}
           </View>
         }
         ListEmptyComponent={
@@ -105,7 +133,7 @@ export default function Accueil() {
               </T>
             </View>
           ) : (
-            <T v="petit" style={{ textAlign: 'center', marginTop: 40 }}>Aucun document ne correspond.</T>
+            <T v="petit" style={{ textAlign: 'center', marginTop: 40 }}>{dossier && !recherche ? `Le dossier « ${dossier} » est vide.\nRangez-y un document avec ⋯ → Ranger dans un dossier.` : 'Aucun document ne correspond.'}</T>
           )
         }
         renderItem={({ item }) => (
@@ -160,7 +188,41 @@ export default function Accueil() {
         <LigneMenu icone="card-outline" texte="Carte d'identité" detail="Recto et verso sur une seule page A4" onPress={() => { setImporter(false); scanner('nouveau', undefined, true); }} />
       </Feuille>
 
-      <MenuDoc doc={menu} onFermer={() => setMenu(undefined)} />
+      <MenuDoc doc={menu} onFermer={() => setMenu(undefined)} apresFusion={(id) => ouvrirDoc(id)} />
+
+      <Feuille visible={!!gererDossier} onFermer={() => setGererDossier(null)} titre={gererDossier ?? ''}>
+        <LigneMenu icone="pencil-outline" texte="Renommer le dossier" onPress={() => { const n = gererDossier; setGererDossier(null); setTimeout(() => setRenommerDossierNom(n), 250); }} />
+        <LigneMenu
+          icone="trash-outline"
+          texte="Supprimer le dossier"
+          detail="Ses documents restent, sans dossier"
+          danger
+          onPress={async () => { const n = gererDossier!; setGererDossier(null); if (dossier === n) setDossier(null); await renommerDossier(n, undefined); }}
+        />
+      </Feuille>
+      <DemandeNom
+        visible={!!renommerDossierNom}
+        titre="Renommer le dossier"
+        initial={renommerDossierNom ?? ''}
+        icone="folder-outline"
+        onFermer={() => setRenommerDossierNom(null)}
+        onValider={async (nom) => {
+          const ancien = renommerDossierNom!;
+          setRenommerDossierNom(null);
+          await renommerDossier(ancien, nom);
+          if (dossier === ancien) setDossier(nom);
+        }}
+      />
+      <DemandeNom
+        visible={nouveauDossier}
+        titre="Nouveau dossier"
+        initial=""
+        indication="Santé, Logement, Administratif…"
+        icone="folder-outline"
+        libelle="Créer"
+        onFermer={() => setNouveauDossier(false)}
+        onValider={async (nom) => { setNouveauDossier(false); await creerDossier(nom); setDossier(nom); }}
+      />
       {attente && <Attente texte={attente} />}
     </View>
   );
@@ -176,6 +238,11 @@ const s = StyleSheet.create({
   champ: { flex: 1, color: c.texte, fontFamily: f.normal, fontSize: 16, paddingVertical: 0 },
   puce: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.surface, borderRadius: r.moyen, paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: c.ligne },
   puceTexte: { fontFamily: f.demi, fontSize: 14 },
+  dossiers: { gap: 8, paddingHorizontal: 20, paddingTop: 14 },
+  dossier: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1, borderColor: c.ligne, backgroundColor: c.surface },
+  dossierActif: { backgroundColor: c.texte, borderColor: c.texte },
+  dossierTexte: { fontFamily: f.demi, fontSize: 14 },
+  dossierNombre: { fontFamily: f.moyen, fontSize: 12.5, color: c.pale },
   carte: { borderRadius: r.moyen, overflow: 'hidden', backgroundColor: c.surface2, borderWidth: 1, borderColor: c.ligne, marginBottom: 10 },
   badge: { position: 'absolute', left: 8, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(11,12,16,0.75)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 },
   badgeTexte: { fontFamily: f.demi, fontSize: 12 },

@@ -5,9 +5,9 @@ import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Export } from '../components/Export';
-import { Entete, T, type Icone } from '../components/ui';
+import { Attente, DemandeNom, Entete, Feuille, LigneMenu, T, type Icone } from '../components/ui';
 import { setBrouillon, type Brouillon } from '../lib/brouillon';
-import { fichier, supprimerPage, useDoc } from '../lib/docs';
+import { dupliquerPage, extrairePage, fichier, supprimerPage, tournerPage, useDoc } from '../lib/docs';
 import { c, f, r } from '../theme';
 
 /** Une page d'un document : retoucher le recadrage, le rendu, la partager ou la supprimer. */
@@ -16,6 +16,10 @@ export default function PageEcran() {
   const doc = useDoc(docId);
   const ins = useSafeAreaInsets();
   const [exporter, setExporter] = useState<'partager' | null>(null);
+  const [plus, setPlus] = useState(false);
+  const [extraire, setExtraire] = useState(false);
+  const [travail, setTravail] = useState(false);
+  const occupe = async (f: () => Promise<unknown>) => { setTravail(true); try { await f(); } finally { setTravail(false); } };
   const index = doc?.pages.findIndex((p) => p.id === pageId) ?? -1;
   const page = doc?.pages[index];
 
@@ -56,10 +60,37 @@ export default function PageEcran() {
         <Outil icone="crop-outline" texte="Recadrer" onPress={() => retoucher('/recadrage')} />
         <Outil icone="color-wand-outline" texte="Rendu" onPress={() => retoucher('/filtres')} />
         <Outil icone="create-outline" texte="Signer" onPress={() => router.push({ pathname: '/annoter', params: { doc: doc.id, page: page.id } })} />
-        <Outil icone="share-social-outline" texte="Partager" onPress={() => setExporter('partager')} />
-        <Outil icone="trash-outline" texte="Supprimer" onPress={supprimer} danger />
+        <Outil icone="refresh-outline" texte="Tourner" onPress={() => occupe(() => tournerPage(doc.id, page.id, 1))} />
+        <Outil icone="ellipsis-horizontal" texte="Plus" onPress={() => setPlus(true)} />
       </View>
       <Export doc={doc} action={exporter} pages={[page.id]} onFermer={() => setExporter(null)} />
+      <Feuille visible={plus} onFermer={() => setPlus(false)} titre={`Page ${index + 1}`}>
+        <LigneMenu icone="share-social-outline" texte="Partager cette page" onPress={() => { setPlus(false); setTimeout(() => setExporter('partager'), 250); }} />
+        <LigneMenu icone="copy-outline" texte="Dupliquer" detail="Une copie juste après" onPress={() => { setPlus(false); occupe(() => dupliquerPage(doc.id, page.id)); }} />
+        {doc.pages.length > 1 && (
+          <LigneMenu
+            icone="exit-outline"
+            texte="Extraire en document"
+            detail="La page devient un document à part"
+            onPress={() => { setPlus(false); setTimeout(() => setExtraire(true), 250); }}
+          />
+        )}
+        <LigneMenu icone="trash-outline" texte="Supprimer" onPress={() => { setPlus(false); supprimer(); }} danger />
+      </Feuille>
+      <DemandeNom
+        visible={extraire}
+        titre="Nom du nouveau document"
+        initial={`${doc.nom} - page ${index + 1}`}
+        onFermer={() => setExtraire(false)}
+        onValider={(nom) => {
+          setExtraire(false);
+          occupe(async () => {
+            const id = await extrairePage(doc.id, page.id, nom);
+            if (id) router.replace({ pathname: '/doc/[id]', params: { id } });
+          });
+        }}
+      />
+      {travail && <Attente />}
     </View>
   );
 }

@@ -95,6 +95,7 @@ export default function Filtres() {
           filtre: x.filtre, luminosite: x.luminosite, contraste: x.contraste,
           // une retouche garde la signature et les textes déjà posés
           annotations: x.mode === 'edition' ? getDoc(docId)?.pages.find((q) => q.id === x.pageId)?.annotations : undefined,
+          rotation: x.mode === 'edition' ? getDoc(docId)?.pages.find((q) => q.id === x.pageId)?.rotation : undefined,
         }));
       }
       Scanner.supprimer(CACHE);

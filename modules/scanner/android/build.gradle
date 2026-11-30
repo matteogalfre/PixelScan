@@ -32,4 +32,6 @@ dependencies {
   implementation "androidx.exifinterface:exifinterface:1.3.7"
   // modèle de segmentation de FairScan (GPL-3.0)
   implementation "com.google.ai.edge.litert:litert:1.4.1"
+  implementation "com.google.ai.edge.litert:litert-gpu:1.4.1"
+  implementation "com.google.ai.edge.litert:litert-gpu-api:1.4.1"
 }

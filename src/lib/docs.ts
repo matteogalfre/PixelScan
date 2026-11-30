@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { Scanner, type Coins, type Filtre } from '../../modules/scanner';
-import { lireSignature } from './signature';
+import { lireSignature, type Signature } from './signature';
 
 /** Une page : la photo d'origine + ses réglages, et son rendu (redressé, filtré). */
 export type Page = {
@@ -15,6 +15,8 @@ export type Page = {
   rendu: string; // JPEG redressé et filtré (≈ 2400 px)
   miniature: string; // ≈ 500 px
   annotations?: Annotation[];
+  /** Quart de tour appliqué en dernier, en degrés (sens horaire). */
+  rotation?: 0 | 90 | 180 | 270;
 };
 
 /**
@@ -30,9 +32,13 @@ export type Annotation = {
   taille?: number;
   texte?: string;
   couleur: string;
+  police?: 'sans' | 'serif' | 'mono';
+  gras?: boolean;
+  /** Tracé de la signature, figé au moment où on la pose : la refaire plus tard ne change pas les anciens documents. */
+  signature?: Signature;
 };
 
-export type Doc = { id: string; nom: string; cree: number; modifie: number; pages: Page[] };
+export type Doc = { id: string; nom: string; cree: number; modifie: number; pages: Page[]; dossier?: string };
 
 export const RACINE = Scanner.dossier();
 const INDEX = `${RACINE}/index.json`;
@@ -84,45 +90,50 @@ async function jsonAnnotations(a: Annotation[]) {
   return JSON.stringify({ elements: a, signature: await lireSignature() });
 }
 
-/** Page sans retouche (PDF importé) : la source sert telle quelle de rendu. */
-const brute = (p: Page) => !p.coins && p.filtre === 'original' && !p.luminosite && !p.contraste;
+/** Page sans retouche (PDF importé) : la source sert telle quelle de base. */
+const brute = (p: Pick<Page, 'coins' | 'filtre' | 'luminosite' | 'contraste'>) =>
+  !p.coins && p.filtre === 'original' && !p.luminosite && !p.contraste;
 
-/** Image de la page sans annotations (pour les placer) : la source, ou un rendu frais. */
+/** Image de la page sans annotations ni rotation (pour placer les annotations). */
 export async function fondDePage(p: Page, dest: string): Promise<string> {
-  if (!p.annotations?.length) return p.rendu;
+  if (!p.annotations?.length && !p.rotation) return p.rendu;
   if (brute(p)) return p.source;
   await Scanner.rendre(p.source, p.coins, p.filtre, p.luminosite, p.contraste, 1600, dest, 88);
   return dest;
 }
 
-/** Enregistre les annotations d'une page et recalcule son rendu. */
-export async function annoterPage(docId: string, page: Page, annotations: Annotation[]) {
-  const v = Date.now().toString(36);
-  const rendu = `${RACINE}/${docId}/r_${page.id}_${v}.jpg`;
-  const miniature = `${RACINE}/${docId}/m_${page.id}_${v}.jpg`;
-  let base = page.source;
-  if (!brute(page)) {
-    await Scanner.rendre(page.source, page.coins, page.filtre, page.luminosite, page.contraste, RENDU_COTE, rendu, 90);
-    base = rendu;
-  }
-  let final = base;
-  if (annotations.length) {
-    await Scanner.annoter(base, rendu, await jsonAnnotations(annotations));
-    final = rendu;
-  }
-  await Scanner.compresser(final, 500, 80, miniature);
-  await remplacerPage(docId, { ...page, annotations, rendu: final, miniature });
-}
-
-export async function rendrePage(docId: string, p: Omit<Page, 'rendu' | 'miniature'>): Promise<Page> {
-  const v = Date.now().toString(36);
+/**
+ * Recalcule le rendu d'une page à partir de sa source, dans cet ordre :
+ * recadrage + filtre → annotations → rotation, puis la miniature.
+ * Seul point où se fabrique un rendu : nouvelle page, retouche, annotation, rotation.
+ */
+export async function recalculer(docId: string, p: Omit<Page, 'rendu' | 'miniature'>): Promise<Page> {
+  const v = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
   const rendu = `${RACINE}/${docId}/r_${p.id}_${v}.jpg`;
   const miniature = `${RACINE}/${docId}/m_${p.id}_${v}.jpg`;
-  await Scanner.rendre(p.source, p.coins, p.filtre, p.luminosite, p.contraste, RENDU_COTE, rendu, 90);
-  if (p.annotations?.length) await Scanner.annoter(rendu, rendu, await jsonAnnotations(p.annotations));
-  await Scanner.compresser(rendu, 500, 80, miniature);
-  return { ...p, rendu, miniature };
+  let courant = p.source;
+  if (!brute(p)) {
+    await Scanner.rendre(p.source, p.coins, p.filtre, p.luminosite, p.contraste, RENDU_COTE, rendu, 90);
+    courant = rendu;
+  }
+  if (p.annotations?.length) {
+    await Scanner.annoter(courant, rendu, await jsonAnnotations(p.annotations));
+    courant = rendu;
+  }
+  if (p.rotation) {
+    await Scanner.tourner(courant, p.rotation, rendu);
+    courant = rendu;
+  }
+  await Scanner.compresser(courant, 500, 80, miniature);
+  return { ...p, rendu: courant, miniature };
 }
+
+/** Enregistre les annotations d'une page et recalcule son rendu. */
+export async function annoterPage(docId: string, page: Page, annotations: Annotation[]) {
+  await remplacerPage(docId, await recalculer(docId, { ...page, annotations }));
+}
+
+export const rendrePage = recalculer;
 
 /** Page venue d'un PDF : pas de recadrage ni de filtre, le rendu est la source elle-même. */
 export async function pageTelleQuelle(docId: string, p: Omit<Page, 'rendu' | 'miniature' | 'coins' | 'filtre' | 'luminosite' | 'contraste'>): Promise<Page> {
@@ -199,3 +210,93 @@ export function dateCourte(t: number) {
 }
 
 export const nbPages = (n: number) => `${n} page${n > 1 ? 's' : ''}`;
+
+// ---------- opérations sur les pages ----------
+
+/** Quart de tour d'une page (sens horaire si sens > 0). */
+export async function tournerPage(docId: string, pageId: string, sens: 1 | -1) {
+  const p = getDoc(docId)?.pages.find((x) => x.id === pageId);
+  if (!p) return;
+  const rotation = ((((p.rotation ?? 0) + sens * 90) % 360) + 360) % 360 as Page['rotation'];
+  await remplacerPage(docId, await recalculer(docId, { ...p, rotation }));
+}
+
+/** Copie une page juste après elle (fichiers dupliqués : chaque page reste indépendante). */
+export async function dupliquerPage(docId: string, pageId: string) {
+  const d = getDoc(docId);
+  const p = d?.pages.find((x) => x.id === pageId);
+  if (!d || !p) return;
+  const id = nouvelId();
+  const source = await Scanner.copier(p.source, `${RACINE}/${docId}/s_${id}.jpg`);
+  const copie = await recalculer(docId, { ...p, id, source });
+  await majDoc(docId, (x) => {
+    const pages = [...x.pages];
+    pages.splice(pages.findIndex((q) => q.id === pageId) + 1, 0, copie);
+    return { ...x, pages };
+  });
+}
+
+/** Range les fichiers d'une page dans le dossier d'un autre document. */
+async function deplacerFichiers(p: Page, versDoc: string): Promise<Page> {
+  const dossier = `${RACINE}/${versDoc}`;
+  const nom = (f: string) => f.split('/').pop()!;
+  const source = await Scanner.deplacer(p.source, `${dossier}/${nom(p.source)}`);
+  const rendu = p.rendu === p.source ? source : await Scanner.deplacer(p.rendu, `${dossier}/${nom(p.rendu)}`);
+  const miniature = await Scanner.deplacer(p.miniature, `${dossier}/${nom(p.miniature)}`);
+  return { ...p, source, rendu, miniature };
+}
+
+/** Sort une page de son document pour en faire un document à part ; rend son id. */
+export async function extrairePage(docId: string, pageId: string, nom: string): Promise<string | null> {
+  const d = getDoc(docId);
+  const p = d?.pages.find((x) => x.id === pageId);
+  if (!d || !p || d.pages.length < 2) return null;
+  const id = nouvelId();
+  const deplacee = await deplacerFichiers(p, id);
+  await majDoc(docId, (x) => ({ ...x, pages: x.pages.filter((q) => q.id !== pageId) }));
+  await creerDoc(nom, [deplacee], id);
+  if (d.dossier) await majDoc(id, (x) => ({ ...x, dossier: d.dossier }));
+  return id;
+}
+
+/** Ajoute les pages de `deId` à la fin de `versId`, puis retire `deId`. */
+export async function fusionner(deId: string, versId: string) {
+  const de = getDoc(deId);
+  if (!de || !getDoc(versId) || deId === versId) return;
+  const pages: Page[] = [];
+  for (const p of de.pages) pages.push(await deplacerFichiers(p, versId));
+  await majDoc(versId, (x) => ({ ...x, pages: [...x.pages, ...pages] }));
+  await supprimerDoc(deId);
+}
+
+// ---------- dossiers ----------
+
+const FICHIER_DOSSIERS = `${RACINE}/dossiers.json`;
+let dossiersVides: string[] = [];
+Scanner.lireTexte(FICHIER_DOSSIERS).then((t) => { if (t) { dossiersVides = JSON.parse(t); notifier(); } });
+
+/** Dossiers connus : ceux des documents, plus ceux créés et encore vides. Triés par nom. */
+export function useDossiers(): string[] {
+  const tous = useDocs();
+  const noms = new Set(dossiersVides);
+  for (const d of tous) if (d.dossier) noms.add(d.dossier);
+  return [...noms].sort((a, b) => a.localeCompare(b, 'fr'));
+}
+
+export async function creerDossier(nom: string) {
+  if (!dossiersVides.includes(nom)) dossiersVides = [...dossiersVides, nom];
+  notifier();
+  await Scanner.ecrireTexte(FICHIER_DOSSIERS, JSON.stringify(dossiersVides));
+}
+
+export async function rangerDoc(docId: string, dossier: string | undefined) {
+  await majDoc(docId, (d) => ({ ...d, dossier }));
+}
+
+/** Renomme un dossier (ou le supprime si `nouveau` est vide : ses documents restent, sans dossier). */
+export async function renommerDossier(ancien: string, nouveau: string | undefined) {
+  dossiersVides = dossiersVides.filter((x) => x !== ancien);
+  if (nouveau) dossiersVides.push(nouveau);
+  await Scanner.ecrireTexte(FICHIER_DOSSIERS, JSON.stringify(dossiersVides));
+  await sauver(docs.map((d) => (d.dossier === ancien ? { ...d, dossier: nouveau } : d)));
+}

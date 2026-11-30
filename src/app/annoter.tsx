@@ -2,15 +2,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PadSignature } from '../components/PadSignature';
 import { Attente, Bouton, DemandeNom, Entete, Rond, T, type Icone } from '../components/ui';
 import { annoterPage, fichier, fondDePage, nouvelId, RACINE, useDoc, type Annotation } from '../lib/docs';
+import { ajouterFavori, retirerFavori, useFavoris } from '../lib/favoris';
 import { cheminTrait, useSignature, type Signature } from '../lib/signature';
 import { c, f, r } from '../theme';
 
+const POLICES = { sans: 'sans-serif', serif: 'serif', mono: 'monospace' } as const;
 const COULEURS = [{ id: '#101828', nom: 'Noir' }, { id: '#1D3FBF', nom: 'Bleu' }];
 type Rect = { x: number; y: number; w: number; h: number };
 
@@ -32,6 +34,9 @@ export default function Annoter() {
   const [texte, setTexte] = useState<{ id?: string; initial: string } | null>(null);
   const [enCours, setEnCours] = useState(false);
   const modifiees = useRef(new Set<string>());
+  const [historique, setHistorique] = useState<Record<string, Annotation[]>[]>([]);
+  const [garder, setGarder] = useState(false);
+  const favoris = useFavoris();
 
   const page = doc?.pages[Math.min(i, (doc?.pages.length ?? 1) - 1)];
   const elements = page ? edits[page.id] ?? [] : [];
@@ -52,17 +57,30 @@ export default function Annoter() {
 
   if (!doc || !page) return <View style={s.plein} />;
 
-  const changer = (f: (l: Annotation[]) => Annotation[]) => {
+  /** Photo de l'état avant une action, pour pouvoir l'annuler. */
+  const memoriser = () => setHistorique((h) => [...h.slice(-40), edits]);
+  const changer = (f: (l: Annotation[]) => Annotation[], enregistre = true) => {
+    if (enregistre) memoriser();
     modifiees.current.add(page.id);
     setEdits((x) => ({ ...x, [page.id]: f(x[page.id] ?? []) }));
   };
-  const maj = (id: string, p: Partial<Annotation>) => changer((l) => l.map((a) => (a.id === id ? { ...a, ...p } : a)));
+  const maj = (id: string, p: Partial<Annotation>, enregistre = true) =>
+    changer((l) => l.map((a) => (a.id === id ? { ...a, ...p } : a)), enregistre);
+
+  const annuler = () => {
+    const avant = historique[historique.length - 1];
+    if (!avant) return;
+    for (const [id, l] of Object.entries(avant)) if (l !== edits[id]) modifiees.current.add(id);
+    setEdits(avant);
+    setHistorique((h) => h.slice(0, -1));
+    setChoisi(null);
+  };
 
   const poserSignature = (sig: Signature) => {
     const largeur = 0.38;
     const hauteurNorm = rect.w && rect.h ? (largeur * rect.w * sig.ratio) / rect.h : 0.1;
     const id = nouvelId();
-    changer((l) => [...l, { id, type: 'signature', x: 0.55, y: Math.min(0.92 - hauteurNorm, 0.8), largeur, couleur }]);
+    changer((l) => [...l, { id, type: 'signature', x: 0.55, y: Math.min(0.92 - hauteurNorm, 0.8), largeur, couleur, signature: sig }]);
     setChoisi(id);
   };
 
@@ -70,6 +88,7 @@ export default function Annoter() {
   const emplacement = () => 0.18 + ((elements.length * 0.09) % 0.6);
 
   const poserTexte = (valeur: string, taille = 0.045) => {
+    if (garder) { ajouterFavori(valeur); setGarder(false); }
     if (texte?.id) { maj(texte.id, { texte: valeur }); setTexte(null); return; }
     const id = nouvelId();
     changer((l) => [...l, { id, type: 'texte', x: 0.08, y: emplacement(), taille, texte: valeur, couleur }]);
@@ -101,6 +120,7 @@ export default function Annoter() {
         titre="Signer et annoter"
         sousTitre={doc.pages.length > 1 ? `Page ${i + 1} sur ${doc.pages.length}` : doc.nom}
       >
+        <Rond nom="arrow-undo" variante="plein" disabled={historique.length === 0} onPress={annuler} />
         {doc.pages.length > 1 && (
           <>
             <Rond nom="chevron-back" variante="plein" disabled={i === 0} onPress={() => { setChoisi(null); setI((n) => n - 1); }} />
@@ -123,10 +143,11 @@ export default function Annoter() {
             key={a.id}
             a={a}
             rect={rect}
-            signature={signature ?? null}
+            signature={a.signature ?? signature ?? null}
             choisi={a.id === choisi}
             onChoisir={() => setChoisi(a.id)}
-            onChanger={(p) => maj(a.id, p)}
+            onDebut={memoriser}
+            onChanger={(p) => maj(a.id, p, false)}
             onEditer={() => a.type === 'texte' && setTexte({ id: a.id, initial: a.texte ?? '' })}
             onSupprimer={() => { changer((l) => l.filter((x) => x.id !== a.id)); setChoisi(null); }}
           />
@@ -134,10 +155,19 @@ export default function Annoter() {
       </Pressable>
 
       <View style={[s.panneau, { paddingBottom: ins.bottom + 14 }]}>
-        {sel ? (
-          <T v="petit" style={{ textAlign: 'center' }}>
-            {sel.type === 'texte' ? 'Glissez pour déplacer · coin pour agrandir · touchez pour modifier' : 'Glissez pour déplacer · coin pour agrandir'}
-          </T>
+        {sel?.type === 'texte' ? (
+          <View style={s.style}>
+            {(['sans', 'serif', 'mono'] as const).map((po) => (
+              <Pressable key={po} onPress={() => maj(sel.id, { police: po })} style={[s.puce, (sel.police ?? 'sans') === po && s.puceActive]}>
+                <Text style={[s.puceTexte, { fontFamily: POLICES[po] }]}>{po === 'sans' ? 'Simple' : po === 'serif' ? 'Classique' : 'Machine'}</Text>
+              </Pressable>
+            ))}
+            <Pressable onPress={() => maj(sel.id, { gras: !sel.gras })} style={[s.puce, sel.gras && s.puceActive]}>
+              <Text style={[s.puceTexte, { fontWeight: '700' }]}>Gras</Text>
+            </Pressable>
+          </View>
+        ) : sel ? (
+          <T v="petit" style={{ textAlign: 'center' }}>Glissez pour déplacer · coin pour agrandir</T>
         ) : (
           <T v="petit" style={{ textAlign: 'center' }}>Ajoutez une signature ou du texte, puis placez-le</T>
         )}
@@ -179,8 +209,26 @@ export default function Annoter() {
         icone="text-outline"
         libelle={texte?.id ? 'Modifier' : 'Ajouter'}
         multiligne
-        onFermer={() => setTexte(null)}
+        onFermer={() => { setTexte(null); setGarder(false); }}
         onValider={(v) => poserTexte(v)}
+        enPlus={!texte?.id && (
+          <View style={{ gap: 10 }}>
+            {favoris.length > 0 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 8 }}>
+                {favoris.map((fv) => (
+                  <Pressable key={fv} onPress={() => poserTexte(fv)} onLongPress={() => retirerFavori(fv)} style={s.favori}>
+                    <Ionicons name="star" size={13} color={c.menthe} />
+                    <T style={s.favoriTexte} numberOfLines={1}>{fv}</T>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            )}
+            <Pressable onPress={() => setGarder((g) => !g)} style={s.garder}>
+              <Ionicons name={garder ? 'star' : 'star-outline'} size={18} color={garder ? c.menthe : c.doux} />
+              <T v="petit" style={{ color: garder ? c.texte : c.doux }}>Garder dans mes textes favoris</T>
+            </Pressable>
+          </View>
+        )}
       />
       <PadSignature
         visible={!!pad}
@@ -193,13 +241,13 @@ export default function Annoter() {
 }
 
 /** Un élément posé : glisser pour déplacer, poignée pour agrandir, croix pour retirer. */
-function Element({ a, rect, signature, choisi, onChoisir, onChanger, onEditer, onSupprimer }: {
-  a: Annotation; rect: Rect; signature: Signature | null; choisi: boolean;
+function Element({ a, rect, signature, choisi, onChoisir, onDebut, onChanger, onEditer, onSupprimer }: {
+  a: Annotation; rect: Rect; signature: Signature | null; choisi: boolean; onDebut: () => void;
   onChoisir: () => void; onChanger: (p: Partial<Annotation>) => void; onEditer: () => void; onSupprimer: () => void;
 }) {
   const [boite, setBoite] = useState({ w: 0, h: 0 });
-  const vivant = useRef({ a, rect, choisi, boite, onChoisir, onChanger, onEditer });
-  vivant.current = { a, rect, choisi, boite, onChoisir, onChanger, onEditer };
+  const vivant = useRef({ a, rect, choisi, boite, onChoisir, onChanger, onEditer, onDebut });
+  vivant.current = { a, rect, choisi, boite, onChoisir, onChanger, onEditer, onDebut };
   const depart = useRef({ x: 0, y: 0, l: 0, t: 0, w: 0 });
 
   const deplacer = useMemo(() => PanResponder.create({
@@ -209,6 +257,7 @@ function Element({ a, rect, signature, choisi, onChoisir, onChanger, onEditer, o
     onPanResponderGrant: () => {
       const { a: x } = vivant.current;
       depart.current = { x: x.x, y: x.y, l: x.largeur ?? 0, t: x.taille ?? 0, w: 0 };
+      vivant.current.onDebut();
       if (!vivant.current.choisi) vivant.current.onChoisir();
     },
     onPanResponderMove: (_, g) => {
@@ -230,6 +279,7 @@ function Element({ a, rect, signature, choisi, onChoisir, onChanger, onEditer, o
     onPanResponderGrant: () => {
       const { a: x, boite: b } = vivant.current;
       depart.current = { x: x.x, y: x.y, l: x.largeur ?? 0, t: x.taille ?? 0, w: b.w };
+      vivant.current.onDebut();
     },
     onPanResponderMove: (_, g) => {
       const { a: x, rect: rr } = vivant.current;
@@ -258,7 +308,18 @@ function Element({ a, rect, signature, choisi, onChoisir, onChanger, onEditer, o
     );
   } else {
     const fs = (a.taille ?? 0.03) * rect.w;
-    contenu = <Text style={{ color: a.couleur, fontSize: fs, lineHeight: fs * 1.25, includeFontPadding: false, fontFamily: 'sans-serif' }}>{a.texte}</Text>;
+    contenu = (
+      <Text
+        style={{
+          color: a.couleur, fontSize: fs, lineHeight: fs * 1.25, includeFontPadding: false,
+          fontFamily: POLICES[a.police ?? 'sans'], fontWeight: a.gras ? '700' : '400',
+          // même retour à la ligne que le rendu natif : jusqu'au bord droit de la page
+          maxWidth: (1 - a.x) * rect.w - rect.w * 0.01,
+        }}
+      >
+        {a.texte}
+      </Text>
+    );
   }
 
   return (
@@ -298,5 +359,12 @@ const s = StyleSheet.create({
   outils: { flexDirection: 'row', gap: 6 },
   outil: { flex: 1, alignItems: 'center', gap: 5, paddingVertical: 10, borderRadius: r.moyen, backgroundColor: c.fond, borderWidth: 1, borderColor: c.ligne },
   outilTexte: { fontFamily: f.moyen, fontSize: 12 },
+  style: { flexDirection: 'row', gap: 6, justifyContent: 'center' },
+  puce: { paddingHorizontal: 12, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: c.fond, borderWidth: 1, borderColor: c.ligne },
+  puceActive: { borderColor: c.menthe, backgroundColor: 'rgba(124,243,208,0.12)' },
+  puceTexte: { color: c.texte, fontSize: 14 },
+  favori: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 220, paddingHorizontal: 12, height: 36, borderRadius: 18, backgroundColor: c.fond, borderWidth: 1, borderColor: c.ligne },
+  favoriTexte: { fontFamily: f.moyen, fontSize: 14 },
+  garder: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   pastille: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: c.texte },
 });

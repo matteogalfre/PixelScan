@@ -63,7 +63,12 @@ export default function Document() {
         />
       </Feuille>
 
-      <MenuDoc doc={menu ? doc : undefined} onFermer={() => setMenu(false)} apresSuppression={() => router.back()} />
+      <MenuDoc
+        doc={menu ? doc : undefined}
+        onFermer={() => setMenu(false)}
+        apresSuppression={() => router.back()}
+        apresFusion={(versId) => router.replace({ pathname: '/doc/[id]', params: { id: versId } })}
+      />
       <Export doc={doc} action={exporter} onFermer={() => setExporter(null)} />
       <DemandeNom
         visible={nommer}

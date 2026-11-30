@@ -24,6 +24,12 @@ class ScannerModule : Module() {
 
     Events("onPartage")
 
+    // Pas de vignette des documents dans les apps récentes (Android 13+), sans bloquer
+    // les captures d'écran comme le ferait FLAG_SECURE.
+    OnActivityEntersForeground {
+      if (Build.VERSION.SDK_INT >= 33) appContext.currentActivity?.setRecentsScreenshotEnabled(false)
+    }
+
     // Partage reçu (« Partager → PixelScan ») pendant que l'app tourne déjà
     OnNewIntent { intent ->
       val f = fichiersPartages(intent)
@@ -72,6 +78,12 @@ class ScannerModule : Module() {
       d.parentFile?.mkdirs()
       val s = File(Rendu.chemin(src))
       if (!s.renameTo(d)) { s.copyTo(d, overwrite = true); s.delete() }
+      d.absolutePath
+    }
+
+    AsyncFunction("copier") { src: String, dest: String ->
+      val d = File(dest); d.parentFile?.mkdirs()
+      File(Rendu.chemin(src)).copyTo(d, overwrite = true)
       d.absolutePath
     }
 

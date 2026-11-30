@@ -26,13 +26,25 @@ const ts = StyleSheet.create({
   label: { color: c.doux, fontFamily: f.demi, fontSize: 12, letterSpacing: 1.1, textTransform: 'uppercase' },
 });
 
+/** Libellés lus par TalkBack pour les boutons qui ne sont qu'une icône. */
+const LIBELLES: Partial<Record<string, string>> = {
+  'chevron-back': 'Retour', 'chevron-forward': 'Suivant', close: 'Fermer', 'close-circle': 'Effacer',
+  'ellipsis-horizontal': "Plus d'options", 'ellipsis-vertical': "Plus d'options",
+  'download-outline': 'Enregistrer', 'share-social-outline': 'Partager', 'trash-outline': 'Supprimer',
+  'options-outline': 'Réglages du rendu', 'arrow-undo': 'Annuler la dernière action',
+  bulb: 'Lampe', 'bulb-outline': 'Lampe', search: 'Rechercher',
+};
+
 /** Bouton rond à icône. `plein` : fond de surface ; `verre` : translucide sur l'image. */
-export function Rond({ nom, onPress, taille = 22, style, variante = 'nu', couleur = c.texte, disabled }: {
+export function Rond({ nom, onPress, taille = 22, style, variante = 'nu', couleur = c.texte, disabled, libelle }: {
   nom: Icone; onPress?: () => void; taille?: number; style?: StyleProp<ViewStyle>;
-  variante?: 'nu' | 'plein' | 'verre'; couleur?: string; disabled?: boolean;
+  variante?: 'nu' | 'plein' | 'verre'; couleur?: string; disabled?: boolean; libelle?: string;
 }) {
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={libelle ?? LIBELLES[nom as string]}
+      accessibilityState={{ disabled: !!disabled }}
       hitSlop={8}
       onPress={onPress}
       disabled={disabled}
@@ -184,16 +196,20 @@ export function Curseur({ libelle, icone, valeur, onChange }: { libelle: string;
  * dans une Modal. Une couche posée au-dessus de l'écran le reçoit tout de suite.
  * À placer en dernier enfant de l'écran.
  */
-export function DemandeNom({ visible, titre, initial, onValider, onFermer, multiligne, indication, icone = 'document-text-outline', libelle = 'Valider' }: {
+export function DemandeNom({ visible, titre, initial, onValider, onFermer, multiligne, indication, icone = 'document-text-outline', libelle = 'Valider', enPlus }: {
   visible: boolean; titre: string; initial: string; onValider: (nom: string) => void; onFermer: () => void;
-  multiligne?: boolean; indication?: string; icone?: Icone; libelle?: string;
+  multiligne?: boolean; indication?: string; icone?: Icone; libelle?: string; enPlus?: ReactNode;
 }) {
   const [nom, setNom] = useState(initial);
   const champ = useRef<TextInput>(null);
   useEffect(() => {
     if (!visible) return;
     setNom(initial);
-    const t = setTimeout(() => champ.current?.focus(), 60);
+    const t = setTimeout(() => {
+      champ.current?.focus();
+      // tout sélectionner : on tape par-dessus le nom proposé
+      if (!multiligne) setTimeout(() => champ.current?.setSelection(0, initial.length), 80);
+    }, 60);
     const h = BackHandler.addEventListener('hardwareBackPress', () => { onFermer(); return true; });
     return () => { clearTimeout(t); h.remove(); };
   }, [visible]);
@@ -222,6 +238,7 @@ export function DemandeNom({ visible, titre, initial, onValider, onFermer, multi
           />
           {nom.length > 0 && <Rond nom="close-circle" taille={20} couleur={c.pale} onPress={() => setNom('')} style={{ width: 32, height: 32 }} />}
         </View>
+        {enPlus}
         <View style={s.boiteActions}>
           <Bouton texte="Annuler" variante="secondaire" compact onPress={onFermer} style={{ flex: 1 }} />
           <Bouton texte={libelle} compact onPress={() => ok && onValider(nom.trim())} style={{ flex: 1, opacity: ok ? 1 : 0.5 }} />

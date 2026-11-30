@@ -37,6 +37,7 @@ type ScannerNative = {
   ecrireTexte(chemin: string, texte: string): Promise<boolean>;
   supprimer(chemin: string): Promise<boolean>;
   deplacer(src: string, dest: string): Promise<string>;
+  copier(src: string, dest: string): Promise<string>;
   importer(uri: string, dest: string): Promise<[number, number]>;
   detecter(chemin: string): Promise<Coins | null>;
   tourner(src: string, deg: number, dest: string): Promise<string>;

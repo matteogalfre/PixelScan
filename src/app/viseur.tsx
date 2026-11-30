@@ -9,7 +9,7 @@ import { Scanner, ScannerView, type Detection, type Prise, type ScannerViewRef }
 import { Bouton, Rond, T } from '../components/ui';
 import { COINS_PLEINS, getBrouillon, setBrouillon, useBrouillon } from '../lib/brouillon';
 import { fichier, nouvelId } from '../lib/docs';
-import { depuisGalerie } from '../lib/scan';
+import { CACHE, depuisGalerie } from '../lib/scan';
 import { c, f } from '../theme';
 
 export default function Viseur() {
@@ -31,7 +31,7 @@ export default function Viseur() {
     if (b.pages.length === 0) { router.back(); return true; }
     Alert.alert('Abandonner ce scan ?', `${b.pages.length} page(s) prise(s) seront perdues.`, [
       { text: 'Continuer', style: 'cancel' },
-      { text: 'Abandonner', style: 'destructive', onPress: () => { setBrouillon((x) => ({ ...x, pages: [] })); router.back(); } },
+      { text: 'Abandonner', style: 'destructive', onPress: () => { setBrouillon((x) => ({ ...x, pages: [] })); Scanner.supprimer(CACHE); router.back(); } },
     ]);
     return true;
   };

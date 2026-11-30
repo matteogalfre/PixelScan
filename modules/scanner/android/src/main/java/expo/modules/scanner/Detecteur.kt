@@ -86,6 +86,15 @@ object Detecteur {
     return r
   }
 
+  /** Recalage seul (sans le modèle) d'un cadre connu sur une nouvelle image RGBA. */
+  fun recalerRgba(rgba: Mat, coins: FloatArray): FloatArray {
+    val gris = Mat()
+    Imgproc.cvtColor(rgba, gris, Imgproc.COLOR_RGBA2GRAY)
+    val r = recaler(gris, coins)
+    gris.release()
+    return r
+  }
+
   /**
    * Recale un quadrilatère approximatif (venu du modèle, en 256×256) sur les vrais bords
    * de l'image : pour chaque côté, on prend les pixels de contour (Canny) tout proches
