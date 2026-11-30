@@ -91,6 +91,7 @@ class ScannerView(context: Context, appContext: AppContext) : ExpoView(context, 
   }
 
   private fun demarrer() {
+    Segmenteur.init(context)
     val proprio = appContext.currentActivity as? LifecycleOwner ?: return
     val futur = ProcessCameraProvider.getInstance(context)
     futur.addListener({
@@ -109,6 +110,7 @@ class ScannerView(context: Context, appContext: AppContext) : ExpoView(context, 
             .build()
         )
         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+        .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
         .build()
         .also { it.setAnalyzer(analyse, ::analyser) }
       val capture = ImageCapture.Builder()
@@ -145,19 +147,20 @@ class ScannerView(context: Context, appContext: AppContext) : ExpoView(context, 
       val h = image.height
       val buf = plan.buffer
       val pas = plan.rowStride
-      if (octets.size != w * h) octets = ByteArray(w * h)
-      if (pas == w) buf.get(octets, 0, w * h)
-      else for (y in 0 until h) { buf.position(y * pas); buf.get(octets, y * w, w) }
-      val brut = Mat(h, w, CvType.CV_8UC1)
+      val ligne = w * 4
+      if (octets.size != ligne * h) octets = ByteArray(ligne * h)
+      if (pas == ligne) buf.get(octets, 0, ligne * h)
+      else for (y in 0 until h) { buf.position(y * pas); buf.get(octets, y * ligne, ligne) }
+      val brut = Mat(h, w, CvType.CV_8UC4)
       brut.put(0, 0, octets)
-      // réduire d'abord, tourner ensuite : la rotation porte sur 4 fois moins de pixels
+      // réduire d'abord, tourner ensuite : la rotation porte sur moins de pixels
       val s = 560.0 / max(w, h)
       val petit = Mat()
       Imgproc.resize(brut, petit, CvSize(w * s, h * s), 0.0, 0.0, Imgproc.INTER_AREA)
       brut.release()
       val droit = Detecteur.tourner(petit, image.imageInfo.rotationDegrees)
       imageW = droit.cols(); imageH = droit.rows()
-      val trouve = Detecteur.detecter(droit)
+      val trouve = Detecteur.detecterRgba(droit, 560.0)
       if (droit !== petit) droit.release()
       petit.release()
       suivre(trouve)

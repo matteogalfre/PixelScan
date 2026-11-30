@@ -14,7 +14,10 @@ class ScannerModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("Scanner")
 
-    OnCreate { Detecteur.init() }
+    OnCreate {
+      Detecteur.init()
+      appContext.reactContext?.let { Segmenteur.init(it) }
+    }
 
     /** Dossier privé de l'app où vivent les documents. */
     Function("dossier") { File(ctx.filesDir, "docs").apply { mkdirs() }.absolutePath }

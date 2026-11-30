@@ -8,5 +8,5 @@ export PATH="$JAVA_HOME/bin:$PATH"
 npx expo prebuild -p android --no-install > /dev/null
 (cd android && ./gradlew assembleRelease -q)
 adb install -r android/app/build/outputs/apk/release/app-release.apk
-adb shell monkey -p com.matteogalfre.pixelscan -c android.intent.category.LAUNCHER 1 > /dev/null
+adb shell am start -n com.matteogalfre.pixelscan/.MainActivity > /dev/null
 echo "Installé et lancé."

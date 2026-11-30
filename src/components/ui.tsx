@@ -195,7 +195,6 @@ export function DemandeNom({ visible, titre, initial, onValider, onFermer }: {
             <TextInput
               value={nom}
               onChangeText={setNom}
-              autoFocus
               selectTextOnFocus
               style={s.champ}
               selectionColor={c.accent}

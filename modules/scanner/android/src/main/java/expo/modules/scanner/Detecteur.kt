@@ -60,14 +60,52 @@ object Detecteur {
 
   fun detecter(bitmap: Bitmap): FloatArray? {
     if (!init()) return null
-    val couleur = Mat()
-    Utils.bitmapToMat(bitmap, couleur)
-    val gris = Mat()
-    Imgproc.cvtColor(couleur, gris, Imgproc.COLOR_RGBA2GRAY)
-    couleur.release()
-    val r = detecter(gris, 900.0)
-    gris.release()
+    val rgba = Mat()
+    Utils.bitmapToMat(bitmap, rgba)
+    val r = detecterRgba(rgba, 1000.0)
+    rgba.release()
     return r
+  }
+
+  /**
+   * Point d'entrée : segmentation par le modèle si elle est disponible, sinon la
+   * détection classique par les bords. rgba : image 8 bits 4 canaux, à l'endroit.
+   */
+  fun detecterRgba(rgba: Mat, cote: Double): FloatArray? {
+    if (!init()) return null
+    val s = cote / max(rgba.cols(), rgba.rows())
+    val petit = Mat()
+    if (s < 1) Imgproc.resize(rgba, petit, Size(rgba.cols() * s, rgba.rows() * s), 0.0, 0.0, Imgproc.INTER_AREA)
+    else rgba.copyTo(petit)
+    val rgb = Mat(); val gris = Mat()
+    Imgproc.cvtColor(petit, rgb, Imgproc.COLOR_RGBA2RGB)
+    Imgproc.cvtColor(petit, gris, Imgproc.COLOR_RGBA2GRAY)
+    petit.release()
+    val r = Segmenteur.detecter(rgb, gris) ?: detecter(gris, cote)
+    rgb.release(); gris.release()
+    return r
+  }
+
+  /**
+   * Recale un quadrilatère approximatif (venu du modèle, en 256×256) sur les vrais bords
+   * de l'image : pour chaque côté, on prend les pixels de contour (Canny) tout proches
+   * et on y ajuste une droite. Les coins deviennent l'intersection des droites voisines.
+   */
+  fun recaler(gris: Mat, coins: FloatArray): FloatArray {
+    val w = gris.cols().toDouble(); val h = gris.rows().toDouble()
+    val p = Array(4) { Point(coins[it * 2] * w, coins[it * 2 + 1] * h) }
+    val flou = Mat()
+    Imgproc.GaussianBlur(gris, flou, Size(5.0, 5.0), 0.0)
+    val med = mediane(flou)
+    val bords = Mat()
+    Imgproc.Canny(flou, bords, max(10.0, 0.5 * med), max(40.0, 1.2 * med))
+    val nz = MatOfPoint()
+    Core.findNonZero(bords, nz)
+    val points = if (nz.empty()) emptyArray() else nz.toArray().map { Point(it.x, it.y) }.toTypedArray()
+    flou.release(); bords.release(); nz.release()
+    val diag = hypot(w, h)
+    val r = affiner(p, points, 0.018 * diag, exigeant = true)
+    return FloatArray(8) { if (it % 2 == 0) (r[it / 2].x / w).toFloat() else (r[it / 2].y / h).toFloat() }
   }
 
   private fun mediane(m: Mat): Double {
@@ -170,10 +208,15 @@ object Detecteur {
     return Point(a[2] + t * a[0], a[3] + t * a[1])
   }
 
-  private fun affiner(coins: Array<Point>, contour: Array<Point>): Array<Point> {
+  /**
+   * exigeant = false : points d'un contour (tous pertinents) ; un côté sans points annule l'affinage.
+   * exigeant = true : pixels de bords de toute l'image ; un côté trop peu soutenu garde sa
+   * position d'origine au lieu d'annuler les trois autres.
+   */
+  private fun affiner(coins: Array<Point>, contour: Array<Point>, tolerance: Double? = null, exigeant: Boolean = false): Array<Point> {
     val cotes = List(4) { ArrayList<Point>() }
     val longueurs = DoubleArray(4) { i -> val a = coins[i]; val b = coins[(i + 1) % 4]; hypot(b.x - a.x, b.y - a.y) }
-    val tol = 0.03 * longueurs.average()
+    val tol = tolerance ?: (0.03 * longueurs.average())
     for (p in contour) {
       var meilleur = -1; var dmin = Double.MAX_VALUE
       for (i in 0 until 4) {
@@ -187,7 +230,15 @@ object Detecteur {
       if (hypot(p.x - a.x, p.y - a.y) < marge || hypot(p.x - b.x, p.y - b.y) < marge) continue
       cotes[meilleur].add(p)
     }
-    val lignes = cotes.map { droite(it) }
+    val lignes = cotes.mapIndexed { i, pts ->
+      val assez = !exigeant || pts.size >= 0.25 * longueurs[i]
+      val d = if (assez) droite(pts) else null
+      if (d != null || !exigeant) d else {
+        // côté mal soutenu : la droite passant par ses deux coins d'origine
+        val a = coins[i]; val b = coins[(i + 1) % 4]; val l = max(1e-6, longueurs[i])
+        doubleArrayOf((b.x - a.x) / l, (b.y - a.y) / l, a.x, a.y)
+      }
+    }
     if (lignes.any { it == null }) return coins
     val diag = hypot(coins[2].x - coins[0].x, coins[2].y - coins[0].y)
     return Array(4) { i ->
