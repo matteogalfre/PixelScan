@@ -128,6 +128,12 @@ class ScannerModule : Module() {
       dest
     }
 
+    /** Signature et textes dessinés sur une page. */
+    AsyncFunction("annoter") { src: String, dest: String, json: String ->
+      Annotations.appliquer(ctx, src, dest, json)
+      dest
+    }
+
     // ---------- sortie ----------
 
     Function("partager") { chemins: List<String>, mime: String, titre: String ->

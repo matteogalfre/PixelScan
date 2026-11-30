@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import type { ComponentProps, ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Modal, PanResponder, Pressable, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, BackHandler, Modal, PanResponder, Pressable, StyleSheet, Text, TextInput, View,
   type StyleProp, type TextStyle, type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -178,45 +178,56 @@ export function Curseur({ libelle, icone, valeur, onChange }: { libelle: string;
   );
 }
 
-/** Demande un nom (création, renommage). */
-export function DemandeNom({ visible, titre, initial, onValider, onFermer }: {
+/**
+ * Demande un texte (nom d'un document, texte à poser sur une page).
+ * Volontairement sans <Modal> : sur Android, le clavier ne s'ouvre pas de façon fiable
+ * dans une Modal. Une couche posée au-dessus de l'écran le reçoit tout de suite.
+ * À placer en dernier enfant de l'écran.
+ */
+export function DemandeNom({ visible, titre, initial, onValider, onFermer, multiligne, indication, icone = 'document-text-outline', libelle = 'Valider' }: {
   visible: boolean; titre: string; initial: string; onValider: (nom: string) => void; onFermer: () => void;
+  multiligne?: boolean; indication?: string; icone?: Icone; libelle?: string;
 }) {
   const [nom, setNom] = useState(initial);
   const champ = useRef<TextInput>(null);
-  useEffect(() => { if (visible) setNom(initial); }, [visible, initial]);
+  useEffect(() => {
+    if (!visible) return;
+    setNom(initial);
+    const t = setTimeout(() => champ.current?.focus(), 60);
+    const h = BackHandler.addEventListener('hardwareBackPress', () => { onFermer(); return true; });
+    return () => { clearTimeout(t); h.remove(); };
+  }, [visible]);
+  if (!visible) return null;
   const ok = nom.trim().length > 0;
-  // autoFocus seul n'ouvre pas le clavier dans une Modal Android : on le force à l'affichage
-  const ouvrirClavier = () => setTimeout(() => champ.current?.focus(), 120);
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onFermer} onShow={ouvrirClavier} statusBarTranslucent>
-      <View style={[s.voile, { justifyContent: 'flex-start', paddingTop: '22%', paddingHorizontal: 22 }]}>
-        <View style={s.boite}>
-          <T v="sous">{titre}</T>
-          <View style={s.champCadre}>
-            <Ionicons name="document-text-outline" size={20} color={c.doux} />
-            <TextInput
-              ref={champ}
-              value={nom}
-              onChangeText={setNom}
-              autoFocus
-              showSoftInputOnFocus
-              selectTextOnFocus
-              style={s.champ}
-              selectionColor={c.accent}
-              cursorColor={c.accent}
-              returnKeyType="done"
-              onSubmitEditing={() => ok && onValider(nom.trim())}
-            />
-            {nom.length > 0 && <Rond nom="close-circle" taille={20} couleur={c.pale} onPress={() => setNom('')} style={{ width: 32, height: 32 }} />}
-          </View>
-          <View style={s.boiteActions}>
-            <Bouton texte="Annuler" variante="secondaire" compact onPress={onFermer} style={{ flex: 1 }} />
-            <Bouton texte="Valider" compact onPress={() => ok && onValider(nom.trim())} style={{ flex: 1, opacity: ok ? 1 : 0.5 }} />
-          </View>
+    <Pressable style={[StyleSheet.absoluteFill, s.voile, { justifyContent: 'flex-start', paddingTop: '20%', paddingHorizontal: 22, zIndex: 50, elevation: 50 }]} onPress={onFermer}>
+      <Pressable style={s.boite} onPress={() => {}}>
+        <T v="sous">{titre}</T>
+        <View style={[s.champCadre, multiligne && { alignItems: 'flex-start', paddingTop: 14 }]}>
+          <Ionicons name={icone} size={20} color={c.doux} />
+          <TextInput
+            ref={champ}
+            value={nom}
+            onChangeText={setNom}
+            autoFocus
+            selectTextOnFocus={!multiligne}
+            multiline={multiligne}
+            placeholder={indication}
+            placeholderTextColor={c.pale}
+            style={[s.champ, multiligne && { minHeight: 90, maxHeight: 180, paddingTop: 0, textAlignVertical: 'top' }]}
+            selectionColor={c.accent}
+            cursorColor={c.accent}
+            returnKeyType={multiligne ? 'default' : 'done'}
+            onSubmitEditing={() => !multiligne && ok && onValider(nom.trim())}
+          />
+          {nom.length > 0 && <Rond nom="close-circle" taille={20} couleur={c.pale} onPress={() => setNom('')} style={{ width: 32, height: 32 }} />}
         </View>
-      </View>
-    </Modal>
+        <View style={s.boiteActions}>
+          <Bouton texte="Annuler" variante="secondaire" compact onPress={onFermer} style={{ flex: 1 }} />
+          <Bouton texte={libelle} compact onPress={() => ok && onValider(nom.trim())} style={{ flex: 1, opacity: ok ? 1 : 0.5 }} />
+        </View>
+      </Pressable>
+    </Pressable>
   );
 }
 

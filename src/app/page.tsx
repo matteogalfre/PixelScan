@@ -55,6 +55,7 @@ export default function PageEcran() {
       <View style={[s.barre, { marginBottom: ins.bottom + 16 }]}>
         <Outil icone="crop-outline" texte="Recadrer" onPress={() => retoucher('/recadrage')} />
         <Outil icone="color-wand-outline" texte="Rendu" onPress={() => retoucher('/filtres')} />
+        <Outil icone="create-outline" texte="Signer" onPress={() => router.push({ pathname: '/annoter', params: { doc: doc.id, page: page.id } })} />
         <Outil icone="share-social-outline" texte="Partager" onPress={() => setExporter('partager')} />
         <Outil icone="trash-outline" texte="Supprimer" onPress={supprimer} danger />
       </View>

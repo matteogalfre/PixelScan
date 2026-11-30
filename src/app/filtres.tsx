@@ -93,6 +93,8 @@ export default function Filtres() {
         pages.push(await rendrePage(docId, {
           id: pageId, source, largeur: p.largeur, hauteur: p.hauteur, coins: p.coins,
           filtre: x.filtre, luminosite: x.luminosite, contraste: x.contraste,
+          // une retouche garde la signature et les textes déjà posés
+          annotations: x.mode === 'edition' ? getDoc(docId)?.pages.find((q) => q.id === x.pageId)?.annotations : undefined,
         }));
       }
       Scanner.supprimer(CACHE);

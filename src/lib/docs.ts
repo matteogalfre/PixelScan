@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { Scanner, type Coins, type Filtre } from '../../modules/scanner';
+import { lireSignature } from './signature';
 
 /** Une page : la photo d'origine + ses réglages, et son rendu (redressé, filtré). */
 export type Page = {
@@ -13,6 +14,22 @@ export type Page = {
   contraste: number;
   rendu: string; // JPEG redressé et filtré (≈ 2400 px)
   miniature: string; // ≈ 500 px
+  annotations?: Annotation[];
+};
+
+/**
+ * Élément posé sur une page. x, y : coin haut-gauche, normalisés par la largeur et la
+ * hauteur de la page. largeur (signature) et taille (hauteur du texte) : par la largeur.
+ */
+export type Annotation = {
+  id: string;
+  type: 'signature' | 'texte';
+  x: number;
+  y: number;
+  largeur?: number;
+  taille?: number;
+  texte?: string;
+  couleur: string;
 };
 
 export type Doc = { id: string; nom: string; cree: number; modifie: number; pages: Page[] };
@@ -63,11 +80,46 @@ export const getDoc = (id: string) => docs.find((d) => d.id === id);
 export const RENDU_COTE = 2400;
 
 /** Calcule le rendu et la miniature d'une page dans le dossier du document. */
+async function jsonAnnotations(a: Annotation[]) {
+  return JSON.stringify({ elements: a, signature: await lireSignature() });
+}
+
+/** Page sans retouche (PDF importé) : la source sert telle quelle de rendu. */
+const brute = (p: Page) => !p.coins && p.filtre === 'original' && !p.luminosite && !p.contraste;
+
+/** Image de la page sans annotations (pour les placer) : la source, ou un rendu frais. */
+export async function fondDePage(p: Page, dest: string): Promise<string> {
+  if (!p.annotations?.length) return p.rendu;
+  if (brute(p)) return p.source;
+  await Scanner.rendre(p.source, p.coins, p.filtre, p.luminosite, p.contraste, 1600, dest, 88);
+  return dest;
+}
+
+/** Enregistre les annotations d'une page et recalcule son rendu. */
+export async function annoterPage(docId: string, page: Page, annotations: Annotation[]) {
+  const v = Date.now().toString(36);
+  const rendu = `${RACINE}/${docId}/r_${page.id}_${v}.jpg`;
+  const miniature = `${RACINE}/${docId}/m_${page.id}_${v}.jpg`;
+  let base = page.source;
+  if (!brute(page)) {
+    await Scanner.rendre(page.source, page.coins, page.filtre, page.luminosite, page.contraste, RENDU_COTE, rendu, 90);
+    base = rendu;
+  }
+  let final = base;
+  if (annotations.length) {
+    await Scanner.annoter(base, rendu, await jsonAnnotations(annotations));
+    final = rendu;
+  }
+  await Scanner.compresser(final, 500, 80, miniature);
+  await remplacerPage(docId, { ...page, annotations, rendu: final, miniature });
+}
+
 export async function rendrePage(docId: string, p: Omit<Page, 'rendu' | 'miniature'>): Promise<Page> {
   const v = Date.now().toString(36);
   const rendu = `${RACINE}/${docId}/r_${p.id}_${v}.jpg`;
   const miniature = `${RACINE}/${docId}/m_${p.id}_${v}.jpg`;
   await Scanner.rendre(p.source, p.coins, p.filtre, p.luminosite, p.contraste, RENDU_COTE, rendu, 90);
+  if (p.annotations?.length) await Scanner.annoter(rendu, rendu, await jsonAnnotations(p.annotations));
   await Scanner.compresser(rendu, 500, 80, miniature);
   return { ...p, rendu, miniature };
 }
@@ -126,9 +178,10 @@ export async function remplacerPage(docId: string, page: Page) {
   const ancienne = getDoc(docId)?.pages.find((p) => p.id === page.id);
   await majDoc(docId, (d) => ({ ...d, pages: d.pages.map((p) => (p.id === page.id ? page : p)) }));
   if (ancienne) {
-    if (ancienne.rendu !== page.rendu) await Scanner.supprimer(ancienne.rendu);
-    if (ancienne.miniature !== page.miniature) await Scanner.supprimer(ancienne.miniature);
-    if (ancienne.source !== page.source) await Scanner.supprimer(ancienne.source);
+    const garde = new Set([page.rendu, page.miniature, page.source]);
+    if (!garde.has(ancienne.rendu)) await Scanner.supprimer(ancienne.rendu);
+    if (!garde.has(ancienne.miniature)) await Scanner.supprimer(ancienne.miniature);
+    if (!garde.has(ancienne.source)) await Scanner.supprimer(ancienne.source);
   }
 }
 
