@@ -23,9 +23,11 @@ export type Brouillon = {
   filtre: Filtre;
   luminosite: number;
   contraste: number;
+  /** Mode carte : recto + verso réunis sur une page A4. */
+  carte?: boolean;
 };
 
-const vide: Brouillon = { mode: 'nouveau', pages: [], filtre: 'auto', luminosite: 0, contraste: 0 };
+const vide: Brouillon = { mode: 'nouveau', pages: [], filtre: 'auto', luminosite: 0, contraste: 0, carte: false };
 let etat: Brouillon = vide;
 const abonnes = new Set<() => void>();
 

@@ -73,7 +73,21 @@ export default function Filtres() {
       const x = getBrouillon();
       const docId = x.mode === 'nouveau' ? nouvelId() : x.docId!;
       const pages: Page[] = [];
-      for (const p of x.pages) {
+      if (x.carte && x.pages.length === 2 && x.mode !== 'edition') {
+        // recto et verso redressés et filtrés, puis réunis sur une page A4
+        const rendus: string[] = [];
+        for (const p of x.pages) {
+          const dest = `${CACHE}/carte_${p.id}.jpg`;
+          await Scanner.rendre(p.source, p.coins, x.filtre, x.luminosite, x.contraste, 2000, dest, 92);
+          rendus.push(dest);
+        }
+        const pageId = nouvelId();
+        const compo = await Scanner.composerCarte(rendus[0], rendus[1], `${CACHE}/carte_a4_${pageId}.jpg`);
+        const source = await rangerSource(docId, `${pageId}_${Date.now().toString(36)}`, compo);
+        pages.push(await rendrePage(docId, {
+          id: pageId, source, largeur: 2480, hauteur: 3508, coins: null, filtre: 'original', luminosite: 0, contraste: 0,
+        }));
+      } else for (const p of x.pages) {
         const pageId = x.mode === 'edition' ? x.pageId! : p.id;
         const source = await rangerSource(docId, `${pageId}_${Date.now().toString(36)}`, p.source);
         pages.push(await rendrePage(docId, {
@@ -145,13 +159,13 @@ export default function Filtres() {
           })}
         </ScrollView>
         <Bouton
-          texte={b.mode === 'nouveau' ? 'Enregistrer le document' : b.mode === 'ajout' ? `Ajouter ${b.pages.length > 1 ? `les ${b.pages.length} pages` : 'la page'}` : 'Appliquer'}
+          texte={b.carte && b.mode !== 'edition' ? 'Réunir recto et verso' : b.mode === 'nouveau' ? 'Enregistrer le document' : b.mode === 'ajout' ? `Ajouter ${b.pages.length > 1 ? `les ${b.pages.length} pages` : 'la page'}` : 'Appliquer'}
           icone="checkmark"
           onPress={() => (b.mode === 'nouveau' ? setNommer(true) : enregistrer())}
         />
       </View>
 
-      <DemandeNom visible={nommer} titre="Nom du document" initial={nomParDefaut()} onFermer={() => setNommer(false)} onValider={(nom) => enregistrer(nom)} />
+      <DemandeNom visible={nommer} titre="Nom du document" initial={b.carte ? "Carte d'identité" : nomParDefaut()} onFermer={() => setNommer(false)} onValider={(nom) => enregistrer(nom)} />
       {enregistrement && <Attente texte="Enregistrement…" />}
     </View>
   );

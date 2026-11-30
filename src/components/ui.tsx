@@ -183,18 +183,24 @@ export function DemandeNom({ visible, titre, initial, onValider, onFermer }: {
   visible: boolean; titre: string; initial: string; onValider: (nom: string) => void; onFermer: () => void;
 }) {
   const [nom, setNom] = useState(initial);
+  const champ = useRef<TextInput>(null);
   useEffect(() => { if (visible) setNom(initial); }, [visible, initial]);
   const ok = nom.trim().length > 0;
+  // autoFocus seul n'ouvre pas le clavier dans une Modal Android : on le force à l'affichage
+  const ouvrirClavier = () => setTimeout(() => champ.current?.focus(), 120);
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onFermer} statusBarTranslucent>
-      <View style={[s.voile, { justifyContent: 'center', padding: 22 }]}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onFermer} onShow={ouvrirClavier} statusBarTranslucent>
+      <View style={[s.voile, { justifyContent: 'flex-start', paddingTop: '22%', paddingHorizontal: 22 }]}>
         <View style={s.boite}>
           <T v="sous">{titre}</T>
           <View style={s.champCadre}>
             <Ionicons name="document-text-outline" size={20} color={c.doux} />
             <TextInput
+              ref={champ}
               value={nom}
               onChangeText={setNom}
+              autoFocus
+              showSoftInputOnFocus
               selectTextOnFocus
               style={s.champ}
               selectionColor={c.accent}

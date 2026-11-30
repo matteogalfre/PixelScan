@@ -7,7 +7,7 @@ import { Alert, Animated, BackHandler, Pressable, StyleSheet, View } from 'react
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Scanner, ScannerView, type Detection, type Prise, type ScannerViewRef } from '../../modules/scanner';
 import { Bouton, Rond, T } from '../components/ui';
-import { COINS_PLEINS, setBrouillon, useBrouillon } from '../lib/brouillon';
+import { COINS_PLEINS, getBrouillon, setBrouillon, useBrouillon } from '../lib/brouillon';
 import { fichier, nouvelId } from '../lib/docs';
 import { depuisGalerie } from '../lib/scan';
 import { c, f } from '../theme';
@@ -41,8 +41,15 @@ export default function Viseur() {
     return () => h.remove();
   });
 
+  const carte = !!b.carte;
+  useEffect(() => {
+    // carte : recto puis verso, et on passe au recadrage
+    if (carte && b.pages.length >= 2) router.replace('/recadrage');
+  }, [carte, b.pages.length]);
+
   const surPrise = (p: Prise) => {
     if (!p.uri) return;
+    if (carte && getBrouillon().pages.length >= 2) return;
     flash.setValue(0.9);
     Animated.timing(flash, { toValue: 0, duration: 280, useNativeDriver: true }).start();
     saut.setValue(0.6);
@@ -59,7 +66,9 @@ export default function Viseur() {
 
   const consigne = det.capturing
     ? 'Capture…'
-    : !det.found
+    : carte && !det.found
+      ? (b.pages.length === 0 ? 'Recto de la carte' : 'Verso de la carte')
+      : !det.found
       ? 'Cadrez la feuille'
       : det.waiting
         ? 'Tournez la page'
@@ -99,23 +108,35 @@ export default function Viseur() {
           <View style={[s.point, { backgroundColor: bon ? c.menthe : c.doux }]} />
           <T style={s.consigneTexte}>{consigne}</T>
         </View>
-        <Rond nom={torche ? 'flash' : 'flash-off-outline'} variante="verre" onPress={() => setTorche((t) => !t)} couleur={torche ? c.menthe : c.texte} />
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Pressable onPress={() => setAuto((a) => !a)} style={[s.auto, auto && { borderColor: 'rgba(124,243,208,0.5)' }]}>
+            <Ionicons name={auto ? 'flash-outline' : 'hand-left-outline'} size={15} color={auto ? c.menthe : c.texte} />
+            <T style={s.autoTexte}>{auto ? 'Auto' : 'Manuel'}</T>
+          </Pressable>
+          <Rond nom={torche ? 'bulb' : 'bulb-outline'} variante="verre" onPress={() => setTorche((t) => !t)} couleur={torche ? c.menthe : c.texte} />
+        </View>
       </LinearGradient>
 
       <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.7)']} style={[s.bas, { paddingBottom: ins.bottom + 22 }]}>
         <View style={s.modes}>
-          {(['Auto', 'Manuel'] as const).map((m) => {
-            const actif = (m === 'Auto') === auto;
+          {([['doc', 'Document'], ['carte', "Carte d'identité"]] as const).map(([m, libelle]) => {
+            const actif = (m === 'carte') === carte;
             return (
-              <Pressable key={m} onPress={() => setAuto(m === 'Auto')} style={[s.mode, actif && s.modeActif]}>
-                <T style={[s.modeTexte, actif && { color: c.fond }]}>{m}</T>
+              <Pressable
+                key={m}
+                disabled={b.pages.length > 0}
+                onPress={() => setBrouillon((x) => ({ ...x, carte: m === 'carte' }))}
+                style={[s.mode, actif && s.modeActif, !actif && b.pages.length > 0 && { opacity: 0.35 }]}
+              >
+                <T style={[s.modeTexte, actif && { color: c.fond }]}>{libelle}</T>
               </Pressable>
             );
           })}
         </View>
         <View style={s.ligne}>
           <Pressable
-            style={s.cote}
+            style={[s.cote, carte && { opacity: 0 }]}
+            disabled={carte}
             onPress={async () => { if (await depuisGalerie(b.mode, b.docId, true)) router.replace('/recadrage'); }}
           >
             <View style={s.galerie}><Ionicons name="images-outline" size={24} color={c.texte} /></View>
@@ -156,6 +177,8 @@ const s = StyleSheet.create({
   mode: { paddingHorizontal: 18, height: 34, borderRadius: 17, justifyContent: 'center' },
   modeActif: { backgroundColor: c.texte },
   modeTexte: { fontFamily: f.demi, fontSize: 13.5 },
+  auto: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: 'rgba(20,22,28,0.6)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  autoTexte: { fontFamily: f.demi, fontSize: 13.5 },
   ligne: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
   cote: { width: 100, alignItems: 'center' },
   galerie: { width: 54, height: 54, borderRadius: 27, backgroundColor: 'rgba(20,22,28,0.6)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },

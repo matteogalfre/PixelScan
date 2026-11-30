@@ -6,9 +6,9 @@ import { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MenuDoc, ouvrirDoc } from '../components/MenuDoc';
-import { Feuille, LigneMenu, Rond, T } from '../components/ui';
+import { Attente, Feuille, LigneMenu, Rond, T } from '../components/ui';
 import { dateCourte, fichier, useDocs, type Doc } from '../lib/docs';
-import { depuisGalerie, scanner } from '../lib/scan';
+import { depuisGalerie, depuisPdf, scanner } from '../lib/scan';
 import { c, degradeAccent, f, r } from '../theme';
 
 const TRIS = [
@@ -26,6 +26,18 @@ export default function Accueil() {
   const [tri, setTri] = useState<Tri>('recent');
   const [choixTri, setChoixTri] = useState(false);
   const [menu, setMenu] = useState<Doc | undefined>();
+  const [importer, setImporter] = useState(false);
+  const [attente, setAttente] = useState<string | null>(null);
+
+  const importerPdf = async () => {
+    setImporter(false);
+    try {
+      const id = await depuisPdf(undefined, setAttente);
+      if (id) ouvrirDoc(id);
+    } finally {
+      setAttente(null);
+    }
+  };
 
   const liste = useMemo(() => {
     const q = recherche.trim().toLowerCase();
@@ -115,11 +127,8 @@ export default function Accueil() {
       />
 
       <LinearGradient colors={['rgba(11,12,16,0)', c.fond]} style={[s.dock, { paddingBottom: ins.bottom + 16 }]} pointerEvents="box-none">
-        <Pressable
-          onPress={async () => { if (await depuisGalerie('nouveau')) router.push('/recadrage'); }}
-          style={({ pressed }) => [s.galerie, pressed && { opacity: 0.7 }]}
-        >
-          <Ionicons name="images-outline" size={24} color={c.texte} />
+        <Pressable onPress={() => setImporter(true)} style={({ pressed }) => [s.galerie, pressed && { opacity: 0.7 }]}>
+          <Ionicons name="download-outline" size={24} color={c.texte} />
         </Pressable>
         <Pressable onPress={() => scanner('nouveau')} style={({ pressed }) => [s.scanner, pressed && { transform: [{ scale: 0.97 }] }]}>
           <LinearGradient colors={degradeAccent} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.scannerFond}>
@@ -140,7 +149,19 @@ export default function Accueil() {
         ))}
       </Feuille>
 
+      <Feuille visible={importer} onFermer={() => setImporter(false)} titre="Importer">
+        <LigneMenu
+          icone="images-outline"
+          texte="Photos"
+          detail="Depuis la galerie, recadrées comme un scan"
+          onPress={async () => { setImporter(false); if (await depuisGalerie('nouveau')) router.push('/recadrage'); }}
+        />
+        <LigneMenu icone="document-outline" texte="Fichier PDF" detail="Chaque page devient une page du document" onPress={importerPdf} />
+        <LigneMenu icone="card-outline" texte="Carte d'identité" detail="Recto et verso sur une seule page A4" onPress={() => { setImporter(false); scanner('nouveau', undefined, true); }} />
+      </Feuille>
+
       <MenuDoc doc={menu} onFermer={() => setMenu(undefined)} />
+      {attente && <Attente texte={attente} />}
     </View>
   );
 }

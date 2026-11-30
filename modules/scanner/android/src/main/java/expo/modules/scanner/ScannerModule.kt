@@ -95,6 +95,17 @@ class ScannerModule : Module() {
       File(dest).length()
     }
 
+    /** Pages d'un PDF rendues en JPEG dans `dossier`. */
+    AsyncFunction("importerPdf") { uri: String, dossier: String, cote: Int ->
+      Pdf.importer(ctx, uri, dossier, cote)
+    }
+
+    /** Recto + verso d'une carte sur une page A4. */
+    AsyncFunction("composerCarte") { recto: String, verso: String, dest: String ->
+      Pdf.composerCarte(ctx, recto, verso, dest)
+      dest
+    }
+
     // ---------- sortie ----------
 
     Function("partager") { chemins: List<String>, mime: String, titre: String ->

@@ -43,6 +43,8 @@ type ScannerNative = {
   ): Promise<[number, number]>;
   compresser(src: string, maxCote: number, qualite: number, dest: string): Promise<string>;
   pdf(pages: string[], dest: string, maxCote: number, qualite: number): Promise<number>;
+  importerPdf(uri: string, dossier: string, cote: number): Promise<{ chemin: string; largeur: number; hauteur: number }[]>;
+  composerCarte(recto: string, verso: string, dest: string): Promise<string>;
   partager(chemins: string[], mime: string, titre: string): void;
   enregistrer(chemin: string, nom: string, mime: string): Promise<string>;
 };
