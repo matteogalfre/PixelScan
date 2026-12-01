@@ -1,0 +1,1 @@
+• All Android modules are now built from source, as F-Droid requires. No visible change in the app.

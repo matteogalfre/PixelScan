@@ -1,0 +1,1 @@
+• Tous les modules Android sont maintenant compilés depuis leurs sources, comme l'exige F-Droid. Aucun changement visible dans l'appli.

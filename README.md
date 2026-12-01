@@ -43,6 +43,16 @@ Obtainium installs updates straight from this repository's releases. Android 9 o
 - No automatic cloud backup: documents stay in the app's private storage.
 - Permissions: camera and fingerprint. Imported photos and PDFs go through Android's pickers, with no storage access.
 
+## Contributing
+
+Contributions are very welcome, big or small: bug reports, ideas, translations, design tweaks, pull requests.
+
+- Found a bug or have an idea? [Open an issue](https://github.com/matteogalfre/PixelScan/issues/new/choose).
+- Want to add your language? Open an issue and I'll point you to the strings. All the UI text goes through `src/lib/i18n.ts`.
+- Sending code? Fork the repo, branch from `main`, keep the change focused, and open a pull request. For bigger changes, open an issue first so we can agree on the approach.
+
+The full guide is in [CONTRIBUTING.md](https://github.com/matteogalfre/.github/blob/main/CONTRIBUTING.md). If PixelScan is useful to you, a ⭐ on the repo helps other people find it.
+
 ## Build
 
 ```bash
