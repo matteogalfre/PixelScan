@@ -12,12 +12,13 @@ import {
 } from '../lib/docs';
 import { CACHE } from '../lib/scan';
 import { c, f, r } from '../theme';
+import { tr } from '../lib/i18n';
 
 const FILTRES: { id: Filtre; libelle: string }[] = [
   { id: 'original', libelle: 'Original' },
   { id: 'auto', libelle: 'Auto' },
-  { id: 'parfait', libelle: 'Net N&B' },
-  { id: 'lumiere', libelle: 'Lumineux' },
+  { id: 'parfait', libelle: tr('Net N&B', 'Sharp B&W') },
+  { id: 'lumiere', libelle: tr('Lumineux', 'Bright') },
 ];
 
 export default function Filtres() {
@@ -122,8 +123,8 @@ export default function Filtres() {
     <View style={s.plein}>
       <Entete
         onRetour={() => router.back()}
-        titre="Rendu"
-        sousTitre={b.mode === 'ajout' ? `Ajout à « ${getDoc(b.docId!)?.nom ?? ''} »` : b.pages.length > 1 ? `Page ${i + 1} sur ${b.pages.length} · réglage commun` : undefined}
+        titre={tr('Rendu', 'Filter')}
+        sousTitre={b.mode === 'ajout' ? tr(`Ajout à « ${getDoc(b.docId!)?.nom ?? ''} »`, `Adding to “${getDoc(b.docId!)?.nom ?? ''}”`) : b.pages.length > 1 ? tr(`Page ${i + 1} sur ${b.pages.length} · réglage commun`, `Page ${i + 1} of ${b.pages.length} · shared setting`) : undefined}
       >
         <Rond nom="options-outline" variante={reglages || modifie ? 'plein' : 'nu'} couleur={modifie ? c.menthe : c.texte} onPress={() => setReglages((v) => !v)} />
       </Entete>
@@ -143,8 +144,8 @@ export default function Filtres() {
       <View style={[s.panneau, { paddingBottom: ins.bottom + 14 }]}>
         {reglages && (
           <View style={{ gap: 12, paddingHorizontal: 4 }}>
-            <Curseur libelle="Luminosité" icone="sunny-outline" valeur={b.luminosite} onChange={reglerLum} />
-            <Curseur libelle="Contraste" icone="contrast-outline" valeur={b.contraste} onChange={reglerCon} />
+            <Curseur libelle={tr('Luminosité', 'Brightness')} icone="sunny-outline" valeur={b.luminosite} onChange={reglerLum} />
+            <Curseur libelle={tr('Contraste', 'Contrast')} icone="contrast-outline" valeur={b.contraste} onChange={reglerCon} />
           </View>
         )}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
@@ -162,7 +163,7 @@ export default function Filtres() {
           })}
         </ScrollView>
         <Bouton
-          texte={b.carte && b.mode !== 'edition' ? 'Réunir recto et verso' : b.mode === 'nouveau' ? 'Enregistrer le document' : b.mode === 'ajout' ? `Ajouter ${b.pages.length > 1 ? `les ${b.pages.length} pages` : 'la page'}` : 'Appliquer'}
+          texte={b.carte && b.mode !== 'edition' ? tr('Réunir recto et verso', 'Combine front and back') : b.mode === 'nouveau' ? tr('Enregistrer le document', 'Save document') : b.mode === 'ajout' ? (b.pages.length > 1 ? tr(`Ajouter les ${b.pages.length} pages`, `Add the ${b.pages.length} pages`) : tr('Ajouter la page', 'Add the page')) : tr('Appliquer', 'Apply')}
           icone="checkmark"
           onPress={() => (b.mode === 'nouveau' ? setNommer(true) : enregistrer())}
         />
@@ -170,13 +171,13 @@ export default function Filtres() {
 
       <DemandeNom
         visible={nommer}
-        titre="Nom du document"
-        initial={nomLibre(b.carte ? "Carte d'identité" : nomParDefaut())}
-        verifier={(n) => (nomPris(n) ? "Un document porte déjà ce nom" : null)}
+        titre={tr('Nom du document', 'Document name')}
+        initial={nomLibre(b.carte ? tr("Carte d'identité", 'ID card') : nomParDefaut())}
+        verifier={(n) => (nomPris(n) ? tr('Un document porte déjà ce nom', 'A document already has this name') : null)}
         onFermer={() => setNommer(false)}
         onValider={(nom) => enregistrer(nom)}
       />
-      {enregistrement && <Attente texte="Enregistrement…" />}
+      {enregistrement && <Attente texte={tr('Enregistrement…', 'Saving…')} />}
     </View>
   );
 }

@@ -1,6 +1,6 @@
 {
   "name": "pixelscan",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "main": "expo-router/entry",
   "private": true,
   "scripts": {
@@ -23,6 +23,7 @@
     "expo-linear-gradient": "~57.0.2",
     "expo-linking": "~57.0.14",
     "expo-local-authentication": "~57.0.3",
+    "expo-localization": "~57.0.2",
     "expo-router": "~57.0.31",
     "expo-splash-screen": "~57.0.12",
     "expo-status-bar": "~57.0.1",

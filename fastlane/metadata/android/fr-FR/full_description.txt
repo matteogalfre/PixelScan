@@ -1,0 +1,31 @@
+PixelScan transforme ton téléphone en scanner de documents. L'appli n'a pas la permission d'accéder à Internet : tes scans ne quittent jamais le téléphone.
+
+Disponible en français et en anglais : l'appli suit la langue du téléphone, ou la langue choisie pour elle dans les paramètres d'Android.
+
+<b>Scanner</b>
+• Détection du document en direct, par un petit réseau de neurones qui tourne sur le téléphone
+• Photo automatique dès que la feuille ne bouge plus, plusieurs pages d'affilée
+• Mode carte d'identité : recto et verso réunis à taille réelle sur une page A4
+• Recadrage à la main (8 poignées et une loupe), rotation
+• Rendus Original, Auto (ombres retirées), Net N&B et Lumineux, avec luminosité et contraste
+
+<b>Annoter et organiser</b>
+• Signature dessinée une fois, puis posée en un geste
+• Texte, date et coche, deux doigts pour agrandir et pivoter
+• Pages à réordonner, tourner, dupliquer, extraire, et documents à fusionner
+• Dossiers avec icône et couleur
+
+<b>Outils PDF</b>
+Fusionner, organiser les pages, compresser, protéger ou déverrouiller par mot de passe, images en PDF, PDF en images, numéroter les pages. Le texte et les liens des PDF sont conservés.
+
+<b>Importer et exporter</b>
+• Import de photos et de PDF, ou partage direct vers PixelScan depuis n'importe quelle appli
+• Export en PDF (pages A4) ou en JPEG, en quatre qualités
+
+<b>Vie privée</b>
+• Aucune permission Internet : l'appli ne peut rien envoyer
+• Pas de sauvegarde automatique dans le cloud : les documents restent dans l'espace privé de l'appli
+• Verrou par empreinte, et pas d'aperçu des documents dans les applis récentes
+• Permissions demandées : appareil photo et empreinte. Les fichiers importés passent par les sélecteurs d'Android, sans accès au stockage
+
+La détection des bords utilise le modèle de segmentation de FairScan (GPL-3.0).

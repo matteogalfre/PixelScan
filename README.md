@@ -1,52 +1,63 @@
 <div align="center">
-  <img src="assets/icon.png" width="140" height="140" alt="PixelScan">
-  <h1>PixelScan</h1>
-  <p>Un scanner de documents pour Android, 100 % hors ligne.</p>
-  <p>L'app n'a pas accès à Internet : vos scans ne quittent jamais le téléphone.</p>
+  <img src="docs/banner.png" alt="PixelScan, the offline document scanner for Android">
 </div>
 
-## Télécharger
+<br>
+
+PixelScan is a document scanner for Android that works fully offline. The app has no internet permission, so your scans never leave your phone.
+
+## Download
 
 [<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="60">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/matteogalfre/PixelScan)
 [<img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="60">](https://github.com/matteogalfre/PixelScan/releases/latest)
 
-Obtainium installe les mises à jour directement depuis les releases de ce dépôt. Android 9 ou plus, téléphones arm64. Interface en français.
+Obtainium installs updates straight from this repository's releases. Android 9 or later, arm64 phones. Available in English and French: the app follows your phone's language, or the language you pick for PixelScan in Android settings.
 
-## Fonctions
+## Screenshots
 
-- **Scan** : détection du document en direct (réseau de neurones sur le téléphone), photo automatique quand la feuille ne bouge plus, plusieurs pages d'affilée
-- **Carte d'identité** : recto et verso réunis à taille réelle sur une page A4
-- **Recadrage** à la main (8 poignées, loupe), rotation
-- **Rendus** : Original, Auto (ombres retirées), Net N&B, Lumineux ; luminosité et contraste
-- **Annoter** : signature dessinée une fois puis posée en un geste, texte (police, gras, textes favoris), date, coche ; deux doigts pour agrandir et pivoter
-- **Pages** : glisser pour réordonner, tourner, dupliquer, extraire en document, fusionner deux documents
-- **Dossiers** avec icône et couleur pour ranger les documents
-- **Outils PDF** (sans perte, texte et liens conservés) : fusionner, organiser les pages (retirer, réordonner, pivoter, extraire), compresser, protéger ou déverrouiller par mot de passe, images en PDF, PDF en images, numéroter les pages
-- **Import** de photos et de PDF, ou partage direct vers PixelScan depuis n'importe quelle app
-- **Export** PDF (pages A4) ou JPEG, en quatre qualités : partage ou Téléchargements/PixelScan
-- **Verrou par empreinte** ; pas d'aperçu des documents dans les apps récentes
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1-documents.png" width="19%" alt="Documents">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2-pages.png" width="19%" alt="Pages of a document">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3-annotate.png" width="19%" alt="Signature and date on a page">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4-tools.png" width="19%" alt="PDF tools">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5-merge.png" width="19%" alt="Merging PDFs">
+</p>
 
-## Vie privée
+## Features
 
-- Aucune permission Internet : l'app ne peut rien envoyer.
-- Pas de sauvegarde automatique vers le cloud : les documents restent dans l'espace privé de l'app.
-- Permissions demandées : appareil photo, empreinte. Les photos et PDF importés passent par les sélecteurs d'Android, sans accès au stockage.
+- **Scan**: live document detection (a small neural network running on the phone), automatic capture once the page stops moving, several pages in a row
+- **ID card**: front and back combined at real size on one A4 page
+- **Crop** by hand (8 handles and a magnifier), rotate
+- **Filters**: Original, Auto (shadows removed), Sharp B&W, Bright, plus brightness and contrast
+- **Annotate**: draw your signature once and place it in one gesture, add text (font, bold, favorite texts), the date or a check mark, two fingers to resize and rotate
+- **Pages**: drag to reorder, rotate, duplicate, extract as a new document, merge two documents
+- **Folders** with an icon and a color to keep documents tidy
+- **PDF tools** (lossless, text and links kept): merge, organize pages (remove, reorder, rotate, extract), compress, add or remove a password, images to PDF, PDF to images, page numbers
+- **Import** photos and PDFs, or share them to PixelScan from any app
+- **Export** as PDF (A4 pages) or JPEG in four quality levels, to share or save in Downloads/PixelScan
+- **Fingerprint lock**, and no document preview in recent apps
 
-## Construire
+## Privacy
+
+- No internet permission: the app cannot send anything.
+- No automatic cloud backup: documents stay in the app's private storage.
+- Permissions: camera and fingerprint. Imported photos and PDFs go through Android's pickers, with no storage access.
+
+## Build
 
 ```bash
 npm install
-scripts/build-apk.sh            # APK signée dans dist/
-scripts/build-apk.sh --install  # puis installation sur le téléphone branché
+scripts/build-apk.sh            # signed APK in dist/
+scripts/build-apk.sh --install  # then install it on the connected phone
 ```
 
-La clé de signature vit hors du dépôt (voir l'en-tête de `scripts/build-apk.sh`).
+The signing key lives outside the repository (see the header of `scripts/build-apk.sh`).
 
-## Licence
+## License
 
-GPL-3.0 (voir `LICENSE`).
+GPL-3.0 (see `LICENSE`).
 
-La détection utilise le modèle de segmentation de [FairScan](https://github.com/pynicolas/fairscan-segmentation-model)
-(v1.2.0, GPL-3.0, © The FairScan authors), embarqué tel quel dans
+Edge detection uses the [FairScan](https://github.com/pynicolas/fairscan-segmentation-model) segmentation model
+(v1.2.0, GPL-3.0, © The FairScan authors), bundled unchanged in
 `modules/scanner/android/src/main/assets/fairscan-segmentation-model.tflite`
 (SHA-256 `96e14d7e610dd0c27b768b228fbc553b4ec119ebe68f3a3594029a25400691d2`).

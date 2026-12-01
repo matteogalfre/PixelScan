@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { Scanner, type Coins, type Filtre } from '../../modules/scanner';
 import { lireSignature, type Signature } from './signature';
+import { enFrancais, locale, pl } from './i18n';
 
 /** Une page : la photo d'origine + ses réglages, et son rendu (redressé, filtré). */
 export type Page = {
@@ -232,14 +233,16 @@ export { supprimerFichiersPage };
 
 export function nomParDefaut(d = new Date()) {
   const z = (n: number) => String(n).padStart(2, '0');
-  return `Scan ${z(d.getDate())}-${z(d.getMonth() + 1)}-${d.getFullYear()} ${z(d.getHours())}h${z(d.getMinutes())}`;
+  return enFrancais
+    ? `Scan ${z(d.getDate())}-${z(d.getMonth() + 1)}-${d.getFullYear()} ${z(d.getHours())}h${z(d.getMinutes())}`
+    : `Scan ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}.${z(d.getMinutes())}`;
 }
 
 export function dateCourte(t: number) {
-  return new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+  return new Date(t).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export const nbPages = (n: number) => `${n} page${n > 1 ? 's' : ''}`;
+export const nbPages = (n: number) => `${n} ${pl(n, 'page', 'pages')}`;
 
 // ---------- opérations sur les pages ----------
 
@@ -320,7 +323,7 @@ export function useDossiers(): Dossier[] {
   const tous = useDocs();
   const par = new Map(metas.map((d) => [d.nom, d]));
   for (const d of tous) if (d.dossier && !par.has(d.dossier)) par.set(d.dossier, { nom: d.dossier, ...DOSSIER_DEFAUT });
-  return [...par.values()].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+  return [...par.values()].sort((a, b) => a.nom.localeCompare(b.nom, locale));
 }
 
 export async function creerDossier(d: Dossier) {

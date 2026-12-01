@@ -11,6 +11,7 @@ import { COINS_PLEINS, getBrouillon, setBrouillon, useBrouillon } from '../lib/b
 import { fichier, nouvelId } from '../lib/docs';
 import { CACHE, depuisGalerie } from '../lib/scan';
 import { c, f } from '../theme';
+import { pl, tr } from '../lib/i18n';
 
 export default function Viseur() {
   const ins = useSafeAreaInsets();
@@ -29,9 +30,9 @@ export default function Viseur() {
 
   const quitter = () => {
     if (b.pages.length === 0) { router.back(); return true; }
-    Alert.alert('Abandonner ce scan ?', `${b.pages.length} page(s) prise(s) seront perdues.`, [
-      { text: 'Continuer', style: 'cancel' },
-      { text: 'Abandonner', style: 'destructive', onPress: () => { setBrouillon((x) => ({ ...x, pages: [] })); Scanner.supprimer(CACHE); router.back(); } },
+    Alert.alert(tr('Abandonner ce scan ?', 'Discard this scan?'), tr(`${b.pages.length} ${pl(b.pages.length, 'page prise sera perdue', 'pages prises seront perdues')}.`, `${b.pages.length} ${pl(b.pages.length, 'page taken will be lost', 'pages taken will be lost')}.`), [
+      { text: tr('Continuer', 'Keep scanning'), style: 'cancel' },
+      { text: tr('Abandonner', 'Discard'), style: 'destructive', onPress: () => { setBrouillon((x) => ({ ...x, pages: [] })); Scanner.supprimer(CACHE); router.back(); } },
     ]);
     return true;
   };
@@ -65,14 +66,14 @@ export default function Viseur() {
   };
 
   const consigne = det.capturing
-    ? 'Capture…'
+    ? tr('Capture…', 'Capturing…')
     : carte && !det.found
-      ? (b.pages.length === 0 ? 'Recto de la carte' : 'Verso de la carte')
+      ? (b.pages.length === 0 ? tr('Recto de la carte', 'Front of the card') : tr('Verso de la carte', 'Back of the card'))
       : !det.found
-      ? 'Cadrez la feuille'
+      ? tr('Cadrez la feuille', 'Frame the page')
       : det.waiting
-        ? 'Tournez la page'
-        : auto ? 'Ne bougez plus…' : 'Document détecté';
+        ? tr('Tournez la page', 'Turn the page')
+        : auto ? tr('Ne bougez plus…', 'Hold still…') : tr('Document détecté', 'Document detected');
   const bon = det.found && !det.waiting;
 
   const derniere = b.pages[b.pages.length - 1];
@@ -81,9 +82,9 @@ export default function Viseur() {
     return (
       <View style={[s.plein, s.centre, { padding: 30 }]}>
         <Ionicons name="camera-outline" size={48} color={c.accent} />
-        <T v="sous" style={{ textAlign: 'center' }}>Accès à l'appareil photo</T>
-        <T v="petit" style={{ textAlign: 'center', fontSize: 15 }}>PixelScan en a besoin pour scanner. Rien ne quitte le téléphone.</T>
-        <Bouton texte="Autoriser" onPress={() => Scanner.requestPermission().then((r) => setAutorise(r.granted))} style={{ alignSelf: 'stretch', marginTop: 10 }} />
+        <T v="sous" style={{ textAlign: 'center' }}>{tr("Accès à l'appareil photo", 'Camera access')}</T>
+        <T v="petit" style={{ textAlign: 'center', fontSize: 15 }}>{tr('PixelScan en a besoin pour scanner. Rien ne quitte le téléphone.', 'PixelScan needs it to scan. Nothing leaves the phone.')}</T>
+        <Bouton texte={tr('Autoriser', 'Allow')} onPress={() => Scanner.requestPermission().then((r) => setAutorise(r.granted))} style={{ alignSelf: 'stretch', marginTop: 10 }} />
       </View>
     );
   }
@@ -111,7 +112,7 @@ export default function Viseur() {
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Pressable onPress={() => setAuto((a) => !a)} style={[s.auto, auto && { borderColor: 'rgba(124,243,208,0.5)' }]}>
             <Ionicons name={auto ? 'flash-outline' : 'hand-left-outline'} size={15} color={auto ? c.menthe : c.texte} />
-            <T style={s.autoTexte}>{auto ? 'Auto' : 'Manuel'}</T>
+            <T style={s.autoTexte}>{auto ? tr('Auto', 'Auto') : tr('Manuel', 'Manual')}</T>
           </Pressable>
           <Rond nom={torche ? 'bulb' : 'bulb-outline'} variante="verre" onPress={() => setTorche((t) => !t)} couleur={torche ? c.menthe : c.texte} />
         </View>
@@ -119,7 +120,7 @@ export default function Viseur() {
 
       <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.7)']} style={[s.bas, { paddingBottom: ins.bottom + 22 }]}>
         <View style={s.modes}>
-          {([['doc', 'Document'], ['carte', "Carte d'identité"]] as const).map(([m, libelle]) => {
+          {([['doc', tr('Document', 'Document')], ['carte', tr("Carte d'identité", 'ID card')]] as const).map(([m, libelle]) => {
             const actif = (m === 'carte') === carte;
             return (
               <Pressable

@@ -11,12 +11,13 @@ import { creerDossier, dateCourte, fichier, modifierDossier, useDocs, useDossier
 import { EditeurDossier } from '../components/EditeurDossier';
 import { depuisGalerie, depuisPdf, scanner } from '../lib/scan';
 import { OUTILS } from '../lib/outils';
+import { locale, tr } from '../lib/i18n';
 import { c, degradeAccent, f, r } from '../theme';
 
 const TRIS = [
-  { id: 'recent', libelle: 'Récents' },
-  { id: 'ancien', libelle: 'Anciens' },
-  { id: 'nom', libelle: 'Nom' },
+  { id: 'recent', libelle: tr('Récents', 'Newest') },
+  { id: 'ancien', libelle: tr('Anciens', 'Oldest') },
+  { id: 'nom', libelle: tr('Nom', 'Name') },
 ] as const;
 type Tri = (typeof TRIS)[number]['id'];
 
@@ -53,7 +54,7 @@ export default function Accueil() {
     const l = q ? dansDossier.filter((d) => d.nom.toLowerCase().includes(q)) : [...dansDossier];
     if (tri === 'recent') l.sort((a, b) => b.cree - a.cree);
     else if (tri === 'ancien') l.sort((a, b) => a.cree - b.cree);
-    else l.sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+    else l.sort((a, b) => a.nom.localeCompare(b.nom, locale));
     return l;
   }, [docs, recherche, tri, dossier]);
 
@@ -69,7 +70,7 @@ export default function Accueil() {
             autoFocus
             value={recherche}
             onChangeText={setRecherche}
-            placeholder="Rechercher un document"
+            placeholder={tr('Rechercher un document', 'Search documents')}
             placeholderTextColor={c.pale}
             selectionColor={c.accent}
             cursorColor={c.accent}
@@ -80,22 +81,22 @@ export default function Accueil() {
       ) : (
         <View style={s.ligneTitre}>
           <Image source={require('../../assets/icon.png')} style={s.logo} />
-          <T v="titre" style={s.titre}>Documents</T>
+          <T v="titre" style={s.titre} numberOfLines={1} ajuster>{tr('Documents', 'Documents')}</T>
           {docs.length > 0 && <T style={s.compte}>{docs.length}</T>}
           <View style={{ flex: 1 }} />
           {docs.length > 0 && (
-            <>
-              <Rond nom="download-outline" variante="plein" libelle="Importer" onPress={() => setImporter(true)} />
-              <Rond nom="search" variante="plein" onPress={() => setChercher(true)} />
-              <Rond nom="swap-vertical" variante="plein" libelle={`Trier : ${TRIS.find((x) => x.id === tri)!.libelle}`} onPress={() => setChoixTri(true)} />
-            </>
+            <View style={s.boutonsTete}>
+              <Rond nom="download-outline" variante="plein" taille={20} style={s.rondTete} libelle={tr('Importer', 'Import')} onPress={() => setImporter(true)} />
+              <Rond nom="search" variante="plein" taille={20} style={s.rondTete} onPress={() => setChercher(true)} />
+              <Rond nom="swap-vertical" variante="plein" taille={20} style={s.rondTete} libelle={tr(`Trier : ${TRIS.find((x) => x.id === tri)!.libelle}`, `Sort: ${TRIS.find((x) => x.id === tri)!.libelle}`)} onPress={() => setChoixTri(true)} />
+            </View>
           )}
         </View>
       )}
       {docs.length > 0 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.dossiers} style={{ marginHorizontal: -16 }} keyboardShouldPersistTaps="handled">
           <Pressable onPress={() => setDossier(null)} style={[s.dossier, !dossier && s.dossierActif]}>
-            <T style={[s.dossierTexte, !dossier && { color: c.fond }]}>Tous</T>
+            <T style={[s.dossierTexte, !dossier && { color: c.fond }]}>{tr('Tous', 'All')}</T>
           </Pressable>
           {dossiers.map((d) => {
             const actif = dossier === d.nom;
@@ -113,9 +114,9 @@ export default function Accueil() {
               </Pressable>
             );
           })}
-          <Pressable onPress={() => setNouveauDossier(true)} style={[s.dossier, { borderStyle: 'dashed' }]} accessibilityLabel="Nouveau dossier">
+          <Pressable onPress={() => setNouveauDossier(true)} style={[s.dossier, { borderStyle: 'dashed' }]} accessibilityLabel={tr('Nouveau dossier', 'New folder')}>
             <Ionicons name="add" size={16} color={c.doux} />
-            {dossiers.length === 0 && <T style={s.dossierTexte}>Dossier</T>}
+            {dossiers.length === 0 && <T style={s.dossierTexte}>{tr('Dossier', 'Folder')}</T>}
           </Pressable>
         </ScrollView>
       )}
@@ -128,9 +129,9 @@ export default function Accueil() {
         <ScrollView contentContainerStyle={[s.outils, { paddingTop: ins.top + 10, paddingBottom: 150 + ins.bottom }]}>
           <View style={s.ligneTitre}>
             <Image source={require('../../assets/icon.png')} style={s.logo} />
-            <T v="titre" style={s.titre}>Outils</T>
+            <T v="titre" style={s.titre}>{tr('Outils', 'Tools')}</T>
           </View>
-          <T v="petit" style={{ marginBottom: 6 }}>Pour les PDF de votre téléphone. Texte et liens restent intacts, rien ne quitte l'appareil.</T>
+          <T v="petit" style={{ marginBottom: 6 }}>{tr("Pour les PDF de votre téléphone. Texte et liens restent intacts, rien ne quitte l'appareil.", 'For the PDFs on your phone. Text and links stay intact, nothing leaves the device.')}</T>
           <View style={s.grilleOutils}>
             {OUTILS.map((o) => (
               <Pressable
@@ -163,13 +164,13 @@ export default function Accueil() {
               <View style={s.videHalo}>
                 <Image source={require('../../assets/icon.png')} style={s.videLogo} />
               </View>
-              <T v="sous" style={{ textAlign: 'center' }}>Votre premier scan</T>
+              <T v="sous" style={{ textAlign: 'center' }}>{tr('Votre premier scan', 'Your first scan')}</T>
               <T v="petit" style={{ textAlign: 'center', fontSize: 15, lineHeight: 22 }}>
-                Posez une feuille sur une surface sombre,{'\n'}PixelScan la détecte et la prend tout seul.
+                {tr('Posez une feuille sur une surface sombre,\nPixelScan la détecte et la prend tout seul.', 'Place a page on a dark surface,\nPixelScan spots it and snaps it.')}
               </T>
             </View>
           ) : (
-            <T v="petit" style={{ textAlign: 'center', marginTop: 40 }}>{dossier && !recherche ? `Le dossier « ${dossier} » est vide.\nRangez-y un document avec ⋯ → Ranger dans un dossier.` : 'Aucun document ne correspond.'}</T>
+            <T v="petit" style={{ textAlign: 'center', marginTop: 40 }}>{dossier && !recherche ? tr(`Le dossier « ${dossier} » est vide.\nRangez-y un document avec ⋯ → Ranger dans un dossier.`, `The folder “${dossier}” is empty.\nAdd a document with ⋯ → Move to folder.`) : tr('Aucun document ne correspond.', 'No matching documents.')}</T>
           )
         }
         renderItem={({ item }) => (
@@ -193,43 +194,43 @@ export default function Accueil() {
       )}
 
       <LinearGradient colors={['rgba(11,12,16,0)', c.fond]} style={[s.dock, { paddingBottom: ins.bottom + 14 }]} pointerEvents="box-none">
-        <Onglet icone="albums" texte="Documents" actif={onglet === 'docs'} onPress={() => setOnglet('docs')} />
+        <Onglet icone="albums" texte={tr('Documents', 'Documents')} actif={onglet === 'docs'} onPress={() => setOnglet('docs')} />
         <Pressable onPress={() => scanner('nouveau')} style={({ pressed }) => [s.scanner, pressed && { transform: [{ scale: 0.97 }] }]}>
           <LinearGradient colors={degradeAccent} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.scannerFond}>
             <Ionicons name="scan" size={26} color={c.texte} />
-            <T style={s.scannerTexte}>Scanner</T>
+            <T style={s.scannerTexte}>{tr('Scanner', 'Scan')}</T>
           </LinearGradient>
         </Pressable>
-        <Onglet icone="construct" texte="Outils" actif={onglet === 'outils'} onPress={() => setOnglet('outils')} />
+        <Onglet icone="construct" texte={tr('Outils', 'Tools')} actif={onglet === 'outils'} onPress={() => setOnglet('outils')} />
       </LinearGradient>
 
-      <Feuille visible={choixTri} onFermer={() => setChoixTri(false)} titre="Trier par">
+      <Feuille visible={choixTri} onFermer={() => setChoixTri(false)} titre={tr('Trier par', 'Sort by')}>
         {TRIS.map((t) => (
           <LigneMenu
             key={t.id}
             icone={t.id === tri ? 'checkmark-circle' : 'ellipse-outline'}
-            texte={{ recent: 'Les plus récents', ancien: 'Les plus anciens', nom: 'Nom (A → Z)' }[t.id]}
+            texte={{ recent: tr('Les plus récents', 'Newest first'), ancien: tr('Les plus anciens', 'Oldest first'), nom: tr('Nom (A → Z)', 'Name (A → Z)') }[t.id]}
             onPress={() => { setTri(t.id); setChoixTri(false); }}
           />
         ))}
       </Feuille>
 
-      <Feuille visible={importer} onFermer={() => setImporter(false)} titre="Importer">
+      <Feuille visible={importer} onFermer={() => setImporter(false)} titre={tr('Importer', 'Import')}>
         <LigneMenu
           icone="images-outline"
-          texte="Photos"
-          detail="Depuis la galerie, recadrées comme un scan"
+          texte={tr('Photos', 'Photos')}
+          detail={tr('Depuis la galerie, recadrées comme un scan', 'From the gallery, cropped like a scan')}
           onPress={async () => { setImporter(false); if (await depuisGalerie('nouveau')) router.push('/recadrage'); }}
         />
-        <LigneMenu icone="document-outline" texte="Fichier PDF" detail="Chaque page devient une page du document" onPress={importerPdf} />
-        <LigneMenu icone="card-outline" texte="Carte d'identité" detail="Recto et verso sur une seule page A4" onPress={() => { setImporter(false); scanner('nouveau', undefined, true); }} />
+        <LigneMenu icone="document-outline" texte={tr('Fichier PDF', 'PDF file')} detail={tr('Chaque page devient une page du document', 'Each page becomes a page of the document')} onPress={importerPdf} />
+        <LigneMenu icone="card-outline" texte={tr("Carte d'identité", 'ID card')} detail={tr('Recto et verso sur une seule page A4', 'Front and back on a single A4 page')} onPress={() => { setImporter(false); scanner('nouveau', undefined, true); }} />
       </Feuille>
 
       <MenuDoc doc={menu} onFermer={() => setMenu(undefined)} apresFusion={(id) => ouvrirDoc(id)} />
 
       <EditeurDossier
         visible={nouveauDossier || !!modifier}
-        titre={modifier ? 'Modifier le dossier' : 'Nouveau dossier'}
+        titre={modifier ? tr('Modifier le dossier', 'Edit folder') : tr('Nouveau dossier', 'New folder')}
         initial={modifier ?? undefined}
         existants={dossiers}
         onFermer={() => { setNouveauDossier(false); setModifier(null); }}
@@ -274,8 +275,10 @@ const s = StyleSheet.create({
   outilTitre: { fontFamily: f.demi, fontSize: 15.5 },
   plein: { flex: 1, backgroundColor: c.fond },
   tete: { paddingHorizontal: 16, paddingBottom: 6, backgroundColor: c.fond, gap: 10 },
-  ligneTitre: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48 },
-  titre: { fontSize: 26 },
+  ligneTitre: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 48 },
+  titre: { fontSize: 26, flexShrink: 1 },
+  boutonsTete: { flexDirection: 'row', gap: 4 },
+  rondTete: { width: 40, height: 40 },
   compte: { fontFamily: f.demi, fontSize: 14, color: c.doux, backgroundColor: c.surface2, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
   logo: { width: 30, height: 30, borderRadius: 9 },
   recherche: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.surface, borderRadius: r.moyen, paddingLeft: 14, height: 48, borderWidth: 1, borderColor: c.accent },

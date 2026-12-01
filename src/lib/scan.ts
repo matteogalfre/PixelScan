@@ -5,6 +5,7 @@ import { ToastAndroid } from 'react-native';
 import { Scanner } from '../../modules/scanner';
 import { COINS_PLEINS, nouveauBrouillon, setBrouillon, type Brouillon, type PageBrouillon } from './brouillon';
 import { creerDoc, majDoc, nouvelId, pageTelleQuelle, rangerSource, type Page } from './docs';
+import { tr } from './i18n';
 
 export const CACHE = `${Scanner.dossier()}/../brouillon`;
 
@@ -59,8 +60,8 @@ export async function importerPdfs(fichiers: { uri: string; nom: string }[], doc
     const prefixe = fichiers.length > 1 ? `${k + 1}/${fichiers.length} · ${nom}\n` : '';
     const id = docId ?? nouvelId();
     try {
-      onAvance?.(`${prefixe}Lecture…`);
-      const pages = await pagesDuPdf(fichiers[k].uri, id, (n, t) => onAvance?.(`${prefixe}Page ${n} sur ${t}`));
+      onAvance?.(`${prefixe}${tr('Lecture…', 'Reading…')}`);
+      const pages = await pagesDuPdf(fichiers[k].uri, id, (n, t) => onAvance?.(`${prefixe}${tr(`Page ${n} sur ${t}`, `Page ${n} of ${t}`)}`));
       if (pages.length === 0) continue;
       if (docId) await majDoc(docId, (d) => ({ ...d, pages: [...d.pages, ...pages] }));
       else await creerDoc(nom, pages, id, dateDuNom(nom));
@@ -70,8 +71,8 @@ export async function importerPdfs(fichiers: { uri: string; nom: string }[], doc
     }
   }
   Scanner.supprimer(CACHE);
-  if (echecs) ToastAndroid.show(`${echecs} PDF illisible(s), ignoré(s)`, ToastAndroid.LONG);
-  else if (fichiers.length > 1) ToastAndroid.show(`${fichiers.length} PDF importés`, ToastAndroid.SHORT);
+  if (echecs) ToastAndroid.show(tr(`${echecs} PDF illisible(s), ignoré(s)`, `${echecs} unreadable PDF(s) skipped`), ToastAndroid.LONG);
+  else if (fichiers.length > 1) ToastAndroid.show(tr(`${fichiers.length} PDF importés`, `${fichiers.length} PDFs imported`), ToastAndroid.SHORT);
   return { dernier, nombre: fichiers.length - echecs };
 }
 

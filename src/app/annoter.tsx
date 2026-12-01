@@ -11,9 +11,10 @@ import { annoterPage, fichier, fondDePage, nouvelId, RACINE, useDoc, type Annota
 import { ajouterFavori, retirerFavori, useFavoris } from '../lib/favoris';
 import { cheminTrait, useSignature, type Signature } from '../lib/signature';
 import { c, f, r } from '../theme';
+import { locale, tr } from '../lib/i18n';
 
 const POLICES = { sans: 'sans-serif', serif: 'serif', mono: 'monospace' } as const;
-const COULEURS = [{ id: '#101828', nom: 'Noir' }, { id: '#1D3FBF', nom: 'Bleu' }];
+const COULEURS = [{ id: '#101828', nom: tr('Noir', 'Black') }, { id: '#1D3FBF', nom: tr('Bleu', 'Blue') }];
 type Rect = { x: number; y: number; w: number; h: number };
 
 /** Signer et poser du texte sur les pages d'un document. */
@@ -121,7 +122,7 @@ export default function Annoter() {
     setTexte(null);
   };
 
-  const aujourdhui = () => new Date().toLocaleDateString('fr-FR');
+  const aujourdhui = () => new Date().toLocaleDateString(locale);
 
   const enregistrer = async () => {
     setEnCours(true);
@@ -143,8 +144,8 @@ export default function Annoter() {
       <Entete
         icone="close"
         onRetour={() => router.back()}
-        titre="Annoter"
-        sousTitre={doc.pages.length > 1 ? `Page ${i + 1} sur ${doc.pages.length}` : doc.nom}
+        titre={tr('Annoter', 'Annotate')}
+        sousTitre={doc.pages.length > 1 ? tr(`Page ${i + 1} sur ${doc.pages.length}`, `Page ${i + 1} of ${doc.pages.length}`) : doc.nom}
       >
         <Rond nom="arrow-undo" variante="plein" disabled={historique.length === 0} onPress={annuler} />
         {doc.pages.length > 1 && (
@@ -188,28 +189,28 @@ export default function Annoter() {
           <View style={s.style}>
             {(['sans', 'serif', 'mono'] as const).map((po) => (
               <Pressable key={po} onPress={() => maj(sel.id, { police: po })} style={[s.puce, (sel.police ?? 'sans') === po && s.puceActive]}>
-                <Text style={[s.puceTexte, { fontFamily: POLICES[po] }]}>{po === 'sans' ? 'Simple' : po === 'serif' ? 'Classique' : 'Machine'}</Text>
+                <Text style={[s.puceTexte, { fontFamily: POLICES[po] }]}>{po === 'sans' ? tr('Simple', 'Plain') : po === 'serif' ? tr('Classique', 'Classic') : tr('Machine', 'Typewriter')}</Text>
               </Pressable>
             ))}
             <Pressable onPress={() => maj(sel.id, { gras: !sel.gras })} style={[s.puce, sel.gras && s.puceActive]}>
-              <Text style={[s.puceTexte, { fontWeight: '700' }]}>Gras</Text>
+              <Text style={[s.puceTexte, { fontWeight: '700' }]}>{tr('Gras', 'Bold')}</Text>
             </Pressable>
           </View>
         ) : sel ? (
-          <T v="petit" style={{ textAlign: 'center' }}>Glissez pour déplacer · deux doigts pour agrandir et pivoter</T>
+          <T v="petit" style={{ textAlign: 'center' }}>{tr('Glissez pour déplacer · deux doigts pour agrandir et pivoter', 'Drag to move · two fingers to resize and rotate')}</T>
         ) : (
-          <T v="petit" style={{ textAlign: 'center' }}>Ajoutez une signature ou du texte, puis placez-le</T>
+          <T v="petit" style={{ textAlign: 'center' }}>{tr('Ajoutez une signature ou du texte, puis placez-le', 'Add a signature or text, then place it')}</T>
         )}
         <View style={s.outils}>
           <Outil
             icone="create-outline"
-            texte="Signature"
+            texte={tr('Signature', 'Signature')}
             onPress={() => (signature ? poserSignature(signature) : setPad('nouveau'))}
             onLongPress={() => setPad('refaire')}
           />
-          <Outil icone="text-outline" texte="Texte" onPress={() => setTexte({ initial: '' })} />
-          <Outil icone="calendar-outline" texte="Date" onPress={() => poserTexte(aujourdhui(), 0.04)} />
-          <Outil icone="checkmark" texte="Coche" onPress={() => poserTexte('✓', 0.06)} />
+          <Outil icone="text-outline" texte={tr('Texte', 'Text')} onPress={() => setTexte({ initial: '' })} />
+          <Outil icone="calendar-outline" texte={tr('Date', 'Date')} onPress={() => poserTexte(aujourdhui(), 0.04)} />
+          <Outil icone="checkmark" texte={tr('Coche', 'Check')} onPress={() => poserTexte('✓', 0.06)} />
           <Pressable
             onPress={() => {
               const n = COULEURS[(COULEURS.findIndex((x) => x.id === couleur) + 1) % COULEURS.length].id;
@@ -224,19 +225,19 @@ export default function Annoter() {
         </View>
         {signature && (
           <Pressable onPress={() => setPad('refaire')} hitSlop={6} style={{ alignSelf: 'center' }}>
-            <T v="petit" style={{ color: c.accent }}>Refaire ma signature</T>
+            <T v="petit" style={{ color: c.accent }}>{tr('Refaire ma signature', 'Redo my signature')}</T>
           </Pressable>
         )}
-        <Bouton texte="Enregistrer" icone="checkmark" onPress={enregistrer} occupe={enCours} />
+        <Bouton texte={tr('Enregistrer', 'Save')} icone="checkmark" onPress={enregistrer} occupe={enCours} />
       </View>
 
       <DemandeNom
         visible={!!texte}
-        titre={texte?.id ? 'Modifier le texte' : 'Ajouter du texte'}
+        titre={texte?.id ? tr('Modifier le texte', 'Edit text') : tr('Ajouter du texte', 'Add text')}
         initial={texte?.initial ?? ''}
-        indication="Nom, adresse, mention…"
+        indication={tr('Nom, adresse, mention…', 'Name, address, note…')}
         icone="text-outline"
-        libelle={texte?.id ? 'Modifier' : 'Ajouter'}
+        libelle={texte?.id ? tr('Modifier', 'Update') : tr('Ajouter', 'Add')}
         multiligne
         onFermer={() => { setTexte(null); setGarder(false); }}
         onValider={(v) => poserTexte(v)}
@@ -254,7 +255,7 @@ export default function Annoter() {
             )}
             <Pressable onPress={() => setGarder((g) => !g)} style={s.garder}>
               <Ionicons name={garder ? 'star' : 'star-outline'} size={18} color={garder ? c.menthe : c.doux} />
-              <T v="petit" style={{ color: garder ? c.texte : c.doux }}>Garder dans mes textes favoris</T>
+              <T v="petit" style={{ color: garder ? c.texte : c.doux }}>{tr('Garder dans mes textes favoris', 'Keep in my favorite texts')}</T>
             </Pressable>
           </View>
         )}
@@ -264,7 +265,7 @@ export default function Annoter() {
         onFermer={() => setPad(null)}
         onFini={(sig) => { const nouveau = pad === 'nouveau'; setPad(null); if (nouveau) poserSignature(sig); }}
       />
-      {enCours && <Attente texte="Application sur la page…" />}
+      {enCours && <Attente texte={tr('Application sur la page…', 'Applying to the page…')} />}
     </View>
   );
 }

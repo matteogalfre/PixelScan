@@ -12,6 +12,7 @@ import { Attente, Bouton, DemandeNom, Entete, Feuille, LigneMenu, Rond, T } from
 import { dateCourte, majDoc, nbPages, nomPris, renommer, useDoc } from '../../lib/docs';
 import { depuisGalerie, depuisPdf, scanner } from '../../lib/scan';
 import { c, f, r } from '../../theme';
+import { tr } from '../../lib/i18n';
 
 
 export default function Document() {
@@ -43,22 +44,22 @@ export default function Document() {
       />
 
       <LinearGradient colors={['rgba(11,12,16,0)', c.fond]} style={[s.dock, { paddingBottom: ins.bottom + 16 }]} pointerEvents="box-none">
-        <Bouton texte="Annoter" icone="pencil-outline" variante="secondaire" onPress={() => router.push({ pathname: '/annoter', params: { doc: doc.id, page: doc.pages[doc.pages.length - 1].id } })} style={{ flex: 1 }} />
-        <Bouton texte="Partager" icone="share-social-outline" onPress={() => setExporter('partager')} style={{ flex: 1.4 }} />
+        <Bouton texte={tr('Annoter', 'Annotate')} icone="pencil-outline" variante="secondaire" onPress={() => router.push({ pathname: '/annoter', params: { doc: doc.id, page: doc.pages[doc.pages.length - 1].id } })} style={{ flex: 1 }} />
+        <Bouton texte={tr('Partager', 'Share')} icone="share-social-outline" onPress={() => setExporter('partager')} style={{ flex: 1.4 }} />
       </LinearGradient>
 
-      <Feuille visible={source} onFermer={() => setSource(false)} titre="Ajouter des pages">
-        <LigneMenu icone="scan-outline" texte="Scanner" detail="Avec l'appareil photo" onPress={() => { setSource(false); scanner('ajout', doc.id); }} />
+      <Feuille visible={source} onFermer={() => setSource(false)} titre={tr('Ajouter des pages', 'Add pages')}>
+        <LigneMenu icone="scan-outline" texte={tr('Scanner', 'Scan')} detail={tr("Avec l'appareil photo", 'With the camera')} onPress={() => { setSource(false); scanner('ajout', doc.id); }} />
         <LigneMenu
           icone="images-outline"
-          texte="Importer"
-          detail="Depuis la galerie"
+          texte={tr('Importer', 'Import')}
+          detail={tr('Depuis la galerie', 'From the gallery')}
           onPress={async () => { setSource(false); if (await depuisGalerie('ajout', doc.id)) router.push('/recadrage'); }}
         />
         <LigneMenu
           icone="document-outline"
-          texte="Fichier PDF"
-          detail="Ajoute toutes ses pages à la fin"
+          texte={tr('Fichier PDF', 'PDF file')}
+          detail={tr('Ajoute toutes ses pages à la fin', 'Adds all its pages at the end')}
           onPress={async () => { setSource(false); try { await depuisPdf(doc.id, setAttente); } finally { setAttente(null); } }}
         />
       </Feuille>
@@ -72,9 +73,9 @@ export default function Document() {
       <Export doc={doc} action={exporter} onFermer={() => setExporter(null)} />
       <DemandeNom
         visible={nommer}
-        titre="Renommer"
+        titre={tr('Renommer', 'Rename')}
         initial={doc.nom}
-        verifier={(n) => (nomPris(n, doc.id) ? "Un document porte déjà ce nom" : null)}
+        verifier={(n) => (nomPris(n, doc.id) ? tr('Un document porte déjà ce nom', 'A document already has this name') : null)}
         onFermer={() => setNommer(false)}
         onValider={async (nom) => { await renommer(doc.id, nom); setNommer(false); }}
       />

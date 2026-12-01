@@ -2,14 +2,14 @@
   "expo": {
     "name": "PixelScan",
     "slug": "pixelscan",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "orientation": "portrait",
     "scheme": "pixelscan",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0B0C10",
     "android": {
       "package": "com.matteogalfre.pixelscan",
-      "versionCode": 6,
+      "versionCode": 7,
       "permissions": [
         "android.permission.CAMERA"
       ],
@@ -108,7 +108,18 @@
           "backgroundColor": "#4C5CF7"
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-localization",
+        {
+          "supportedLocales": {
+            "android": [
+              "en",
+              "fr"
+            ]
+          }
+        }
+      ]
     ],
     "icon": "./assets/icon.png"
   }

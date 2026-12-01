@@ -1,0 +1,4 @@
+• New Tools tab: merge, pages, compression, password, conversions, page numbers
+• Rotate signatures and text with two fingers
+• Folders with an icon and a color
+• "Annotate" replaces "Sign"

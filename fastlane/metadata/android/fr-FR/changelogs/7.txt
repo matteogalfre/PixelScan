@@ -1,0 +1,2 @@
+• L'appli est maintenant disponible en anglais
+• Elle suit la langue du téléphone, ou celle choisie pour PixelScan dans les paramètres d'Android

@@ -11,6 +11,7 @@ import { Attente, Bouton, Entete, Rond, Segment, T } from '../components/ui';
 import { fichier } from '../lib/docs';
 import { choisirPdf, OUTILS, sansExtension, sortie, taille, type Entree, type IdOutil, type Resultat } from '../lib/outils';
 import { importerPdfs } from '../lib/scan';
+import { locale, pl, tr } from '../lib/i18n';
 import { c, f, r } from '../theme';
 
 /** Un outil PDF : choisir le(s) fichier(s), régler, produire, puis enregistrer / partager / ouvrir. */
@@ -29,7 +30,7 @@ export default function Outil() {
       if (r) setResultat(r);
     } catch (e) {
       const m = (e as Error).message ?? '';
-      ToastAndroid.show(/password/i.test(m) ? 'Mot de passe incorrect' : `Échec : ${m}`, ToastAndroid.LONG);
+      ToastAndroid.show(/password/i.test(m) ? tr('Mot de passe incorrect', 'Wrong password') : tr(`Échec : ${m}`, `Failed: ${m}`), ToastAndroid.LONG);
     } finally {
       setAttente(null);
     }
@@ -47,8 +48,8 @@ export default function Outil() {
           : id === 'proteger' || id === 'deverrouiller' ? <MotDePasse proteger={id === 'proteger'} lancer={lancer} />
           : id === 'images-pdf' ? <ImagesPdf lancer={lancer} onGlisse={setFige} />
           : id === 'pdf-images' ? <PdfImages lancer={lancer} />
-          : <UnPdf libelle="Numéroter les pages" lancer={lancer} faire={async (e) => {
-              const dest = sortie(`${sansExtension(e.nom)} numéroté.pdf`);
+          : <UnPdf libelle={tr('Numéroter les pages', 'Number pages')} lancer={lancer} faire={async (e) => {
+              const dest = sortie(`${sansExtension(e.nom)} ${tr('numéroté', 'numbered')}.pdf`);
               return { chemin: dest, nom: dest.split('/').pop()!, taille: await Scanner.pdfNumeroter(e.uri, dest), mime: 'application/pdf' };
             }} />}
       </ScrollView>
@@ -66,7 +67,7 @@ function Choisir({ texte, onPress, icone = 'document-outline' }: { texte: string
     <Pressable onPress={onPress} style={({ pressed }) => [s.choisir, pressed && { opacity: 0.7 }]}>
       <View style={s.choisirRond}><Ionicons name={icone as any} size={30} color={c.accent} /></View>
       <T v="sous">{texte}</T>
-      <T v="petit">Rien ne quitte le téléphone</T>
+      <T v="petit">{tr('Rien ne quitte le téléphone', 'Nothing leaves the phone')}</T>
     </Pressable>
   );
 }
@@ -86,11 +87,11 @@ function Fichier({ e, droite }: { e: Entree; droite?: ReactNode }) {
 
 function UnPdf({ libelle, lancer, faire }: { libelle: string; lancer: Lancer; faire: (e: Entree) => Promise<Resultat> }) {
   const [e, setE] = useState<Entree | null>(null);
-  if (!e) return <Choisir texte="Choisir un PDF" onPress={async () => setE((await choisirPdf())[0] ?? null)} />;
+  if (!e) return <Choisir texte={tr('Choisir un PDF', 'Choose a PDF')} onPress={async () => setE((await choisirPdf())[0] ?? null)} />;
   return (
     <>
       <Fichier e={e} droite={<Rond nom="close" onPress={() => setE(null)} />} />
-      <Bouton texte={libelle} onPress={() => lancer('Traitement…', () => faire(e))} />
+      <Bouton texte={libelle} onPress={() => lancer(tr('Traitement…', 'Processing…'), () => faire(e))} />
     </>
   );
 }
@@ -103,29 +104,29 @@ function Fusionner({ lancer }: { lancer: Lancer }) {
   const bouger = (i: number, d: number) => {
     const l = [...liste]; const [x] = l.splice(i, 1); l.splice(Math.max(0, Math.min(l.length, i + d)), 0, x); setListe(l);
   };
-  if (liste.length === 0) return <Choisir texte="Choisir des PDF" onPress={ajouter} />;
+  if (liste.length === 0) return <Choisir texte={tr('Choisir des PDF', 'Choose PDFs')} onPress={ajouter} />;
   return (
     <>
-      <T v="petit">Le PDF final suit cet ordre. Texte et liens restent intacts.</T>
+      <T v="petit">{tr('Le PDF final suit cet ordre. Texte et liens restent intacts.', 'The final PDF follows this order. Text and links stay intact.')}</T>
       {liste.map((e, i) => (
         <Fichier key={`${e.uri}${i}`} e={e} droite={
           <View style={{ flexDirection: 'row' }}>
-            <Rond nom="chevron-up" disabled={i === 0} onPress={() => bouger(i, -1)} libelle="Monter" />
-            <Rond nom="chevron-down" disabled={i === liste.length - 1} onPress={() => bouger(i, 1)} libelle="Descendre" />
-            <Rond nom="close" onPress={() => setListe(liste.filter((_, k) => k !== i))} libelle="Retirer" />
+            <Rond nom="chevron-up" disabled={i === 0} onPress={() => bouger(i, -1)} libelle={tr('Monter', 'Move up')} />
+            <Rond nom="chevron-down" disabled={i === liste.length - 1} onPress={() => bouger(i, 1)} libelle={tr('Descendre', 'Move down')} />
+            <Rond nom="close" onPress={() => setListe(liste.filter((_, k) => k !== i))} libelle={tr('Retirer', 'Remove')} />
           </View>
         } />
       ))}
-      <Bouton texte="Ajouter d'autres PDF" icone="add" variante="secondaire" compact onPress={ajouter} />
+      <Bouton texte={tr("Ajouter d'autres PDF", 'Add more PDFs')} icone="add" variante="secondaire" compact onPress={ajouter} />
       <Bouton
-        texte={`Fusionner ${liste.length} PDF`}
+        texte={tr(`Fusionner ${liste.length} PDF`, `Merge ${liste.length} PDFs`)}
         icone="git-merge-outline"
         onPress={() => liste.length >= 2
-          ? lancer('Fusion…', async () => {
-              const dest = sortie(`${sansExtension(liste[0].nom)} (fusion).pdf`);
+          ? lancer(tr('Fusion…', 'Merging…'), async () => {
+              const dest = sortie(`${sansExtension(liste[0].nom)} (${tr('fusion', 'merged')}).pdf`);
               return { chemin: dest, nom: dest.split('/').pop()!, taille: await Scanner.pdfFusionner(liste.map((x) => x.uri), dest), mime: 'application/pdf' };
             })
-          : ToastAndroid.show('Ajoutez au moins deux PDF', ToastAndroid.SHORT)}
+          : ToastAndroid.show(tr('Ajoutez au moins deux PDF', 'Add at least two PDFs'), ToastAndroid.SHORT)}
       />
     </>
   );
@@ -142,10 +143,10 @@ function Organiser({ lancer, setAttente, onGlisse }: { lancer: Lancer; setAttent
   const ouvrir = async () => {
     const x = (await choisirPdf())[0];
     if (!x) return;
-    setAttente('Lecture des pages…');
+    setAttente(tr('Lecture des pages…', 'Reading pages…'));
     try {
       const n = await Scanner.pdfPages(x.uri);
-      if (n < 0) { ToastAndroid.show('Ce PDF est protégé : retirez d’abord son mot de passe', ToastAndroid.LONG); return; }
+      if (n < 0) { ToastAndroid.show(tr('Ce PDF est protégé : retirez d’abord son mot de passe', 'This PDF is protected: remove its password first'), ToastAndroid.LONG); return; }
       const rendus = await Scanner.importerPdf(x.uri, `${sortie('apercu')}`, 420);
       setPages(rendus.map((p, i) => ({ id: `p${i}`, miniature: p.chemin, page: i, rotation: 0 })));
       setSel(new Set());
@@ -155,13 +156,13 @@ function Organiser({ lancer, setAttente, onGlisse }: { lancer: Lancer; setAttent
     }
   };
 
-  if (!e) return <Choisir texte="Choisir un PDF" onPress={ouvrir} />;
+  if (!e) return <Choisir texte={tr('Choisir un PDF', 'Choose a PDF')} onPress={ouvrir} />;
 
   const cibles = sel.size ? pages.filter((p) => sel.has(p.id)) : pages;
   const basculer = (p: PagePdf) => { const n = new Set(sel); n.has(p.id) ? n.delete(p.id) : n.add(p.id); setSel(n); };
   const pivoter = () => setPages(pages.map((p) => (cibles.includes(p) ? { ...p, rotation: (p.rotation + 90) % 360 } : p)));
   const retirer = () => { if (sel.size === pages.length) return; setPages(pages.filter((p) => !sel.has(p.id))); setSel(new Set()); };
-  const produire = (liste: PagePdf[], suffixe: string) => lancer('Enregistrement…', async () => {
+  const produire = (liste: PagePdf[], suffixe: string) => lancer(tr('Enregistrement…', 'Saving…'), async () => {
     const dest = sortie(`${sansExtension(e.nom)}${suffixe}.pdf`);
     const t = await Scanner.pdfOrganiser(e.uri, liste.map((p) => p.page), liste.map((p) => p.rotation), dest);
     return { chemin: dest, nom: dest.split('/').pop()!, taille: t, mime: 'application/pdf' };
@@ -171,15 +172,15 @@ function Organiser({ lancer, setAttente, onGlisse }: { lancer: Lancer; setAttent
     <View style={{ marginHorizontal: -16, minHeight: 500 }}>
       <View style={{ paddingHorizontal: 16, gap: 10 }}>
         <Fichier e={e} droite={<Rond nom="close" onPress={() => { setE(null); setPages([]); }} />} />
-        <T v="petit">Touchez pour cocher · appui long pour déplacer · {pages.length} page{pages.length > 1 ? 's' : ''}</T>
+        <T v="petit">{tr(`Touchez pour cocher · appui long pour déplacer · ${pages.length} ${pl(pages.length, 'page', 'pages')}`, `Tap to select · long press to move · ${pages.length} ${pl(pages.length, 'page', 'pages')}`)}</T>
         <View style={s.actions}>
-          <Bouton texte={sel.size ? `Pivoter (${sel.size})` : 'Tout pivoter'} icone="refresh-outline" variante="secondaire" compact onPress={pivoter} style={{ flex: 1 }} />
-          <Bouton texte={sel.size === pages.length ? 'Aucune' : 'Toutes'} variante="secondaire" compact onPress={() => setSel(sel.size === pages.length ? new Set() : new Set(pages.map((p) => p.id)))} style={{ flex: 1 }} />
+          <Bouton texte={sel.size ? tr(`Pivoter (${sel.size})`, `Rotate (${sel.size})`) : tr('Tout pivoter', 'Rotate all')} icone="refresh-outline" variante="secondaire" compact onPress={pivoter} style={{ flex: 1 }} />
+          <Bouton texte={sel.size === pages.length ? tr('Aucune', 'None') : tr('Toutes', 'All')} variante="secondaire" compact onPress={() => setSel(sel.size === pages.length ? new Set() : new Set(pages.map((p) => p.id)))} style={{ flex: 1 }} />
         </View>
         {sel.size > 0 && (
           <View style={s.actions}>
-            <Bouton texte={`Retirer (${sel.size})`} icone="trash-outline" variante="danger" compact onPress={retirer} style={{ flex: 1 }} />
-            <Bouton texte={`Extraire (${sel.size})`} icone="exit-outline" variante="secondaire" compact onPress={() => produire(pages.filter((p) => sel.has(p.id)), ' (extrait)')} style={{ flex: 1 }} />
+            <Bouton texte={tr(`Retirer (${sel.size})`, `Remove (${sel.size})`)} icone="trash-outline" variante="danger" compact onPress={retirer} style={{ flex: 1 }} />
+            <Bouton texte={tr(`Extraire (${sel.size})`, `Extract (${sel.size})`)} icone="exit-outline" variante="secondaire" compact onPress={() => produire(pages.filter((p) => sel.has(p.id)), tr(' (extrait)', ' (extract)'))} style={{ flex: 1 }} />
           </View>
         )}
       </View>
@@ -187,7 +188,7 @@ function Organiser({ lancer, setAttente, onGlisse }: { lancer: Lancer; setAttent
         <GrillePages pages={pages} colonnes={3} selection={sel} onOuvrir={basculer} onReordonner={setPages} basDePage={20} onGlisse={onGlisse} />
       </View>
       <View style={{ paddingHorizontal: 16, paddingBottom: ins.bottom }}>
-        <Bouton texte="Enregistrer le PDF" icone="checkmark" onPress={() => produire(pages, ' (modifié)')} />
+        <Bouton texte={tr('Enregistrer le PDF', 'Save PDF')} icone="checkmark" onPress={() => produire(pages, tr(' (modifié)', ' (edited)'))} />
       </View>
     </View>
   );
@@ -195,17 +196,17 @@ function Organiser({ lancer, setAttente, onGlisse }: { lancer: Lancer; setAttent
 
 function Compresser({ lancer }: { lancer: Lancer }) {
   const [niveau, setNiveau] = useState<'0' | '1' | '2'>('1');
-  const aide = { '0': 'Images à peine retouchées : pour imprimer.', '1': 'Le bon compromis pour un mail.', '2': 'Le plus léger, lisible à l’écran.' };
+  const aide = { '0': tr('Images à peine retouchées : pour imprimer.', 'Images barely touched: for printing.'), '1': tr('Le bon compromis pour un mail.', 'The right balance for email.'), '2': tr('Le plus léger, lisible à l’écran.', 'Smallest, readable on screen.') };
   return (
     <>
-      <T v="label">Niveau</T>
-      <Segment options={[{ id: '0', libelle: 'Légère' }, { id: '1', libelle: 'Moyenne' }, { id: '2', libelle: 'Forte' }]} valeur={niveau} onChange={setNiveau} />
-      <T v="petit">{aide[niveau]} Le texte n'est pas touché, seules les images sont réduites.</T>
+      <T v="label">{tr('Niveau', 'Level')}</T>
+      <Segment options={[{ id: '0', libelle: tr('Légère', 'Light') }, { id: '1', libelle: tr('Moyenne', 'Medium') }, { id: '2', libelle: tr('Forte', 'Strong') }]} valeur={niveau} onChange={setNiveau} />
+      <T v="petit">{aide[niveau]} {tr("Le texte n'est pas touché, seules les images sont réduites.", 'Text is untouched, only images are reduced.')}</T>
       <UnPdf
-        libelle="Compresser"
+        libelle={tr('Compresser', 'Compress')}
         lancer={lancer}
         faire={async (e) => {
-          const dest = sortie(`${sansExtension(e.nom)} (compressé).pdf`);
+          const dest = sortie(`${sansExtension(e.nom)} (${tr('compressé', 'compressed')}).pdf`);
           const t = await Scanner.pdfCompresser(e.uri, Number(niveau), dest);
           return { chemin: dest, nom: dest.split('/').pop()!, taille: t, avant: e.taille, mime: 'application/pdf' };
         }}
@@ -218,21 +219,21 @@ function MotDePasse({ proteger, lancer }: { proteger: boolean; lancer: Lancer })
   const [mdp, setMdp] = useState('');
   const [mdp2, setMdp2] = useState('');
   const [voir, setVoir] = useState(false);
-  const erreur = proteger && mdp2.length > 0 && mdp !== mdp2 ? 'Les deux mots de passe diffèrent' : null;
+  const erreur = proteger && mdp2.length > 0 && mdp !== mdp2 ? tr('Les deux mots de passe diffèrent', 'The passwords do not match') : null;
   const ok = mdp.length >= (proteger ? 4 : 1) && (!proteger || mdp === mdp2);
   return (
     <>
-      <Champ valeur={mdp} onChange={setMdp} indication={proteger ? 'Nouveau mot de passe (4 caractères min.)' : 'Mot de passe actuel'} secret={!voir}
-        droite={<Rond nom={voir ? 'eye-off-outline' : 'eye-outline'} onPress={() => setVoir(!voir)} libelle="Afficher le mot de passe" />} />
-      {proteger && <Champ valeur={mdp2} onChange={setMdp2} indication="Le même, une seconde fois" secret={!voir} />}
+      <Champ valeur={mdp} onChange={setMdp} indication={proteger ? tr('Nouveau mot de passe (4 caractères min.)', 'New password (at least 4 characters)') : tr('Mot de passe actuel', 'Current password')} secret={!voir}
+        droite={<Rond nom={voir ? 'eye-off-outline' : 'eye-outline'} onPress={() => setVoir(!voir)} libelle={tr('Afficher le mot de passe', 'Show password')} />} />
+      {proteger && <Champ valeur={mdp2} onChange={setMdp2} indication={tr('Le même, une seconde fois', 'Same password again')} secret={!voir} />}
       {erreur && <T v="petit" style={{ color: c.danger }}>{erreur}</T>}
-      {proteger && <T v="petit">Sans ce mot de passe, le PDF ne pourra plus être ouvert : PixelScan ne le garde pas.</T>}
+      {proteger && <T v="petit">{tr('Sans ce mot de passe, le PDF ne pourra plus être ouvert : PixelScan ne le garde pas.', 'Without this password the PDF cannot be opened again: PixelScan does not keep it.')}</T>}
       {ok ? (
         <UnPdf
-          libelle={proteger ? 'Protéger' : 'Retirer le mot de passe'}
+          libelle={proteger ? tr('Protéger', 'Protect') : tr('Retirer le mot de passe', 'Remove the password')}
           lancer={lancer}
           faire={async (e) => {
-            const dest = sortie(`${sansExtension(e.nom)}${proteger ? ' (protégé)' : ''}.pdf`);
+            const dest = sortie(`${sansExtension(e.nom)}${proteger ? tr(' (protégé)', ' (protected)') : ''}.pdf`);
             const t = proteger ? await Scanner.pdfProteger(e.uri, mdp, dest) : await Scanner.pdfDeverrouiller(e.uri, mdp, dest);
             return { chemin: dest, nom: dest.split('/').pop()!, taille: t, mime: 'application/pdf' };
           }}
@@ -248,23 +249,23 @@ function ImagesPdf({ lancer, onGlisse }: { lancer: Lancer; onGlisse: (g: boolean
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, quality: 1 });
     if (!r.canceled) setImages([...images, ...r.assets.map((a, i) => ({ id: `${Date.now()}${i}`, miniature: a.uri }))]);
   };
-  if (images.length === 0) return <Choisir texte="Choisir des photos" icone="images-outline" onPress={ajouter} />;
+  if (images.length === 0) return <Choisir texte={tr('Choisir des photos', 'Choose photos')} icone="images-outline" onPress={ajouter} />;
   return (
     <View style={{ marginHorizontal: -16 }}>
       <View style={{ paddingHorizontal: 16, gap: 10 }}>
-        <T v="petit">Appui long pour changer l'ordre · une photo par page A4</T>
+        <T v="petit">{tr("Appui long pour changer l'ordre · une photo par page A4", 'Long press to reorder · one photo per A4 page')}</T>
       </View>
       <View style={{ height: Math.ceil(images.length / 3) * 170 + 40 }}>
         <GrillePages pages={images} colonnes={3} onOuvrir={(p) => setImages(images.filter((x) => x.id !== p.id))} onReordonner={setImages} basDePage={20} onGlisse={onGlisse} />
       </View>
       <View style={{ paddingHorizontal: 16, gap: 10 }}>
-        <T v="petit">Touchez une photo pour la retirer.</T>
-        <Bouton texte="Ajouter des photos" icone="add" variante="secondaire" compact onPress={ajouter} />
+        <T v="petit">{tr('Touchez une photo pour la retirer.', 'Tap a photo to remove it.')}</T>
+        <Bouton texte={tr('Ajouter des photos', 'Add photos')} icone="add" variante="secondaire" compact onPress={ajouter} />
         <Bouton
-          texte={`Créer le PDF (${images.length} page${images.length > 1 ? 's' : ''})`}
+          texte={tr(`Créer le PDF (${images.length} ${pl(images.length, 'page', 'pages')})`, `Create PDF (${images.length} ${pl(images.length, 'page', 'pages')})`)}
           icone="document-outline"
-          onPress={() => lancer('Création du PDF…', async () => {
-            const dest = sortie(`Photos ${new Date().toLocaleDateString('fr-FR').replace(/\//g, '-')}.pdf`);
+          onPress={() => lancer(tr('Création du PDF…', 'Creating PDF…'), async () => {
+            const dest = sortie(`${tr('Photos', 'Photos')} ${new Date().toLocaleDateString(locale).replace(/\//g, '-')}.pdf`);
             await Scanner.pdf(images.map((x) => x.miniature), dest, 2400, 88);
             return { chemin: dest, nom: dest.split('/').pop()!, taille: await Scanner.tailleFichier(dest), mime: 'application/pdf' };
           })}
@@ -277,7 +278,7 @@ function ImagesPdf({ lancer, onGlisse }: { lancer: Lancer; onGlisse: (g: boolean
 function PdfImages({ lancer }: { lancer: Lancer }) {
   return (
     <UnPdf
-      libelle="Convertir en images"
+      libelle={tr('Convertir en images', 'Convert to images')}
       lancer={lancer}
       faire={async (e) => {
         const dossier = sortie(sansExtension(e.nom));
@@ -289,7 +290,7 @@ function PdfImages({ lancer }: { lancer: Lancer }) {
         }
         let total = 0;
         for (const x of fichiers) total += await Scanner.tailleFichier(x);
-        return { chemin: fichiers[0], nom: `${fichiers.length} image${fichiers.length > 1 ? 's' : ''}`, taille: total, mime: 'image/jpeg', plusieurs: fichiers };
+        return { chemin: fichiers[0], nom: `${fichiers.length} ${pl(fichiers.length, 'image', 'images')}`, taille: total, mime: 'image/jpeg', plusieurs: fichiers };
       }}
     />
   );
@@ -327,9 +328,9 @@ function VueResultat({ r, onRecommencer }: { r: Resultat; onRecommencer: () => v
     try {
       let ou = '';
       for (const x of fichiers) ou = await Scanner.enregistrer(x, x.split('/').pop()!, r.mime);
-      setFait(fichiers.length > 1 ? `${fichiers.length} fichiers dans Téléchargements/PixelScan` : ou);
+      setFait(fichiers.length > 1 ? tr(`${fichiers.length} fichiers dans Téléchargements/PixelScan`, `${fichiers.length} files in Downloads/PixelScan`) : ou);
     } catch (e) {
-      ToastAndroid.show(`Échec : ${(e as Error).message}`, ToastAndroid.LONG);
+      ToastAndroid.show(tr(`Échec : ${(e as Error).message}`, `Failed: ${(e as Error).message}`), ToastAndroid.LONG);
     }
   };
 
@@ -347,12 +348,12 @@ function VueResultat({ r, onRecommencer }: { r: Resultat; onRecommencer: () => v
           </ScrollView>
         )}
       </View>
-      {fait && <T v="petit" style={{ color: c.menthe, textAlign: 'center' }}>Enregistré : {fait}</T>}
-      <Bouton texte="Enregistrer dans Téléchargements" icone="download-outline" onPress={enregistrer} />
-      <Bouton texte="Partager" icone="share-social-outline" variante="secondaire" onPress={() => Scanner.partager(fichiers, r.mime, r.nom)} />
+      {fait && <T v="petit" style={{ color: c.menthe, textAlign: 'center' }}>{tr(`Enregistré : ${fait}`, `Saved: ${fait}`)}</T>}
+      <Bouton texte={tr('Enregistrer dans Téléchargements', 'Save to Downloads')} icone="download-outline" onPress={enregistrer} />
+      <Bouton texte={tr('Partager', 'Share')} icone="share-social-outline" variante="secondaire" onPress={() => Scanner.partager(fichiers, r.mime, r.nom)} />
       {r.mime === 'application/pdf' && (
         <Bouton
-          texte="Ouvrir dans PixelScan"
+          texte={tr('Ouvrir dans PixelScan', 'Open in PixelScan')}
           icone="albums-outline"
           variante="secondaire"
           onPress={async () => {
@@ -362,7 +363,7 @@ function VueResultat({ r, onRecommencer }: { r: Resultat; onRecommencer: () => v
         />
       )}
       <Pressable onPress={onRecommencer} style={{ alignSelf: 'center', padding: 8 }}>
-        <T v="petit" style={{ color: c.accent }}>Recommencer avec un autre fichier</T>
+        <T v="petit" style={{ color: c.accent }}>{tr('Recommencer avec un autre fichier', 'Start over with another file')}</T>
       </Pressable>
     </View>
   );

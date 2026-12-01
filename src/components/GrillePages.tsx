@@ -9,6 +9,7 @@ import { fichier } from '../lib/docs';
 export type Tuile = { id: string; miniature: string; rotation?: number };
 import { c, f, r } from '../theme';
 import { T } from './ui';
+import { tr } from '../lib/i18n';
 
 const MARGE = 20;
 const ECART = 14;
@@ -150,7 +151,7 @@ export function GrillePages<P extends Tuile>({ pages, onOuvrir, onAjouter, onReo
         {!glisse && onAjouter && (
           <Pressable onPress={onAjouter} style={({ pressed }) => [s.ajout, { left: ajout.x, top: ajout.y, width: tw, height: th }, pressed && { opacity: 0.7 }]}>
             <View style={s.ajoutRond}><Ionicons name="add" size={28} color={c.texte} /></View>
-            <T v="petit" style={{ textAlign: 'center', color: c.doux }}>Ajouter des pages</T>
+            <T v="petit" style={{ textAlign: 'center', color: c.doux }}>{tr('Ajouter des pages', 'Add pages')}</T>
           </Pressable>
         )}
       </ScrollView>

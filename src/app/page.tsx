@@ -9,6 +9,7 @@ import { Attente, DemandeNom, Entete, Feuille, LigneMenu, T, type Icone } from '
 import { setBrouillon, type Brouillon } from '../lib/brouillon';
 import { dupliquerPage, extrairePage, fichier, nomLibre, nomPris, supprimerPage, tournerPage, useDoc } from '../lib/docs';
 import { c, f, r } from '../theme';
+import { tr } from '../lib/i18n';
 
 /** Une page d'un document : retoucher le recadrage, le rendu, la partager ou la supprimer. */
 export default function PageEcran() {
@@ -38,12 +39,12 @@ export default function PageEcran() {
   const supprimer = () => {
     const derniere = doc.pages.length === 1;
     Alert.alert(
-      'Supprimer cette page ?',
-      derniere ? "C'est la seule page : le document entier sera supprimé." : `La page ${index + 1} sera retirée du document.`,
+      tr('Supprimer cette page ?', 'Delete this page?'),
+      derniere ? tr("C'est la seule page : le document entier sera supprimé.", 'This is the only page: the whole document will be deleted.') : tr(`La page ${index + 1} sera retirée du document.`, `Page ${index + 1} will be removed from the document.`),
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: tr('Annuler', 'Cancel'), style: 'cancel' },
         {
-          text: 'Supprimer', style: 'destructive',
+          text: tr('Supprimer', 'Delete'), style: 'destructive',
           onPress: async () => { await supprimerPage(doc.id, page.id); if (derniere) router.dismissAll(); else router.back(); },
         },
       ],
@@ -57,31 +58,31 @@ export default function PageEcran() {
         <Image source={fichier(page.rendu)} style={{ flex: 1 }} contentFit="contain" transition={120} />
       </View>
       <View style={[s.barre, { marginBottom: ins.bottom + 16 }]}>
-        <Outil icone="crop-outline" texte="Recadrer" onPress={() => retoucher('/recadrage')} />
-        <Outil icone="color-wand-outline" texte="Rendu" onPress={() => retoucher('/filtres')} />
-        <Outil icone="pencil-outline" texte="Annoter" onPress={() => router.push({ pathname: '/annoter', params: { doc: doc.id, page: page.id } })} />
-        <Outil icone="refresh-outline" texte="Tourner" onPress={() => occupe(() => tournerPage(doc.id, page.id, 1))} />
-        <Outil icone="ellipsis-horizontal" texte="Plus" onPress={() => setPlus(true)} />
+        <Outil icone="crop-outline" texte={tr('Recadrer', 'Crop')} onPress={() => retoucher('/recadrage')} />
+        <Outil icone="color-wand-outline" texte={tr('Rendu', 'Filter')} onPress={() => retoucher('/filtres')} />
+        <Outil icone="pencil-outline" texte={tr('Annoter', 'Annotate')} onPress={() => router.push({ pathname: '/annoter', params: { doc: doc.id, page: page.id } })} />
+        <Outil icone="refresh-outline" texte={tr('Tourner', 'Rotate')} onPress={() => occupe(() => tournerPage(doc.id, page.id, 1))} />
+        <Outil icone="ellipsis-horizontal" texte={tr('Plus', 'More')} onPress={() => setPlus(true)} />
       </View>
       <Export doc={doc} action={exporter} pages={[page.id]} onFermer={() => setExporter(null)} />
       <Feuille visible={plus} onFermer={() => setPlus(false)} titre={`Page ${index + 1}`}>
-        <LigneMenu icone="share-social-outline" texte="Partager cette page" onPress={() => { setPlus(false); setTimeout(() => setExporter('partager'), 250); }} />
-        <LigneMenu icone="copy-outline" texte="Dupliquer" detail="Une copie juste après" onPress={() => { setPlus(false); occupe(() => dupliquerPage(doc.id, page.id)); }} />
+        <LigneMenu icone="share-social-outline" texte={tr('Partager cette page', 'Share this page')} onPress={() => { setPlus(false); setTimeout(() => setExporter('partager'), 250); }} />
+        <LigneMenu icone="copy-outline" texte={tr('Dupliquer', 'Duplicate')} detail={tr('Une copie juste après', 'A copy right after it')} onPress={() => { setPlus(false); occupe(() => dupliquerPage(doc.id, page.id)); }} />
         {doc.pages.length > 1 && (
           <LigneMenu
             icone="exit-outline"
-            texte="Extraire en document"
-            detail="La page devient un document à part"
+            texte={tr('Extraire en document', 'Extract as document')}
+            detail={tr('La page devient un document à part', 'The page becomes a separate document')}
             onPress={() => { setPlus(false); setTimeout(() => setExtraire(true), 250); }}
           />
         )}
-        <LigneMenu icone="trash-outline" texte="Supprimer" onPress={() => { setPlus(false); supprimer(); }} danger />
+        <LigneMenu icone="trash-outline" texte={tr('Supprimer', 'Delete')} onPress={() => { setPlus(false); supprimer(); }} danger />
       </Feuille>
       <DemandeNom
         visible={extraire}
-        titre="Nom du nouveau document"
-        initial={nomLibre(`${doc.nom} - page ${index + 1}`)}
-        verifier={(n) => (nomPris(n) ? "Un document porte déjà ce nom" : null)}
+        titre={tr('Nom du nouveau document', 'Name of the new document')}
+        initial={nomLibre(`${doc.nom} - ${tr('page', 'page')} ${index + 1}`)}
+        verifier={(n) => (nomPris(n) ? tr('Un document porte déjà ce nom', 'A document already has this name') : null)}
         onFermer={() => setExtraire(false)}
         onValider={(nom) => {
           setExtraire(false);

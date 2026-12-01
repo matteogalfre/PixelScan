@@ -11,6 +11,7 @@ import { COINS_PLEINS, setBrouillon, tournerCoins, useBrouillon } from '../lib/b
 import { fichier } from '../lib/docs';
 import { CACHE } from '../lib/scan';
 import { c, f, r } from '../theme';
+import { tr } from '../lib/i18n';
 
 const MARGE = 26; // pour que les poignées au bord restent attrapables
 const LOUPE = 128;
@@ -137,8 +138,8 @@ export default function Recadrage() {
       <Entete
         icone="close"
         onRetour={() => router.back()}
-        titre="Recadrer"
-        sousTitre={b.pages.length > 1 ? `Page ${i + 1} sur ${b.pages.length}` : 'Glissez les poignées sur les bords'}
+        titre={tr('Recadrer', 'Crop')}
+        sousTitre={b.pages.length > 1 ? tr(`Page ${i + 1} sur ${b.pages.length}`, `Page ${i + 1} of ${b.pages.length}`) : tr('Glissez les poignées sur les bords', 'Drag the handles to the edges')}
       />
       <View style={s.plein} onLayout={(e: LayoutChangeEvent) => setZone({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {rect.w > 0 && (
@@ -183,12 +184,12 @@ export default function Recadrage() {
           </ScrollView>
         )}
         <View style={s.outils}>
-          <Outil icone="refresh-outline" miroir texte="Gauche" onPress={() => tourner(-1)} />
-          <Outil icone="refresh-outline" texte="Droite" onPress={() => tourner(1)} />
-          <Outil icone={plein ? 'scan-outline' : 'expand-outline'} texte={plein ? 'Auto' : 'Tout'} onPress={basculer} />
-          <Outil icone="trash-outline" texte="Retirer" onPress={supprimer} danger />
+          <Outil icone="refresh-outline" miroir texte={tr('Gauche', 'Left')} onPress={() => tourner(-1)} />
+          <Outil icone="refresh-outline" texte={tr('Droite', 'Right')} onPress={() => tourner(1)} />
+          <Outil icone={plein ? 'scan-outline' : 'expand-outline'} texte={plein ? tr('Auto', 'Auto') : tr('Tout', 'Full')} onPress={basculer} />
+          <Outil icone="trash-outline" texte={tr('Retirer', 'Remove')} onPress={supprimer} danger />
         </View>
-        <Bouton texte="Suivant" icone="arrow-forward" onPress={() => router.push('/filtres')} />
+        <Bouton texte={tr('Suivant', 'Next')} icone="arrow-forward" onPress={() => router.push('/filtres')} />
       </View>
     </View>
   );

@@ -8,14 +8,17 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { c, degradeAccent, f, r } from '../theme';
+import { tr } from '../lib/i18n';
 
 export type Icone = ComponentProps<typeof Ionicons>['name'];
 
-export function T({ children, style, v = 'corps', numberOfLines, onPress }: {
+export function T({ children, style, v = 'corps', numberOfLines, onPress, ajuster }: {
   children: ReactNode; style?: StyleProp<TextStyle>; numberOfLines?: number; onPress?: () => void;
+  /** Réduit la police pour tenir sur `numberOfLines` lignes au lieu de couper le texte. */
+  ajuster?: boolean;
   v?: 'titre' | 'sous' | 'corps' | 'petit' | 'label';
 }) {
-  return <Text onPress={onPress} numberOfLines={numberOfLines} style={[ts[v], style]}>{children}</Text>;
+  return <Text onPress={onPress} numberOfLines={numberOfLines} adjustsFontSizeToFit={ajuster} style={[ts[v], style]}>{children}</Text>;
 }
 
 const ts = StyleSheet.create({
@@ -28,11 +31,11 @@ const ts = StyleSheet.create({
 
 /** Libellés lus par TalkBack pour les boutons qui ne sont qu'une icône. */
 const LIBELLES: Partial<Record<string, string>> = {
-  'chevron-back': 'Retour', 'chevron-forward': 'Suivant', close: 'Fermer', 'close-circle': 'Effacer',
-  'ellipsis-horizontal': "Plus d'options", 'ellipsis-vertical': "Plus d'options",
-  'download-outline': 'Enregistrer', 'share-social-outline': 'Partager', 'trash-outline': 'Supprimer',
-  'options-outline': 'Réglages du rendu', 'arrow-undo': 'Annuler la dernière action',
-  bulb: 'Lampe', 'bulb-outline': 'Lampe', search: 'Rechercher',
+  'chevron-back': tr('Retour', 'Back'), 'chevron-forward': tr('Suivant', 'Next'), close: tr('Fermer', 'Close'), 'close-circle': tr('Effacer', 'Clear'),
+  'ellipsis-horizontal': tr("Plus d'options", 'More options'), 'ellipsis-vertical': tr("Plus d'options", 'More options'),
+  'download-outline': tr('Enregistrer', 'Save'), 'share-social-outline': tr('Partager', 'Share'), 'trash-outline': tr('Supprimer', 'Delete'),
+  'options-outline': tr('Réglages du rendu', 'Filter settings'), 'arrow-undo': tr('Annuler la dernière action', 'Undo'),
+  bulb: tr('Lampe', 'Flashlight'), 'bulb-outline': tr('Lampe', 'Flashlight'), search: tr('Rechercher', 'Search'),
 };
 
 /** Bouton rond à icône. `plein` : fond de surface ; `verre` : translucide sur l'image. */
@@ -196,7 +199,7 @@ export function Curseur({ libelle, icone, valeur, onChange }: { libelle: string;
  * dans une Modal. Une couche posée au-dessus de l'écran le reçoit tout de suite.
  * À placer en dernier enfant de l'écran.
  */
-export function DemandeNom({ visible, titre, initial, onValider, onFermer, multiligne, indication, icone = 'document-text-outline', libelle = 'Valider', enPlus, verifier }: {
+export function DemandeNom({ visible, titre, initial, onValider, onFermer, multiligne, indication, icone = 'document-text-outline', libelle = tr('Valider', 'OK'), enPlus, verifier }: {
   visible: boolean; titre: string; initial: string; onValider: (nom: string) => void; onFermer: () => void;
   multiligne?: boolean; indication?: string; icone?: Icone; libelle?: string; enPlus?: ReactNode;
   /** Rend un message si la valeur n'est pas acceptable (ex. nom déjà pris). */
@@ -249,7 +252,7 @@ export function DemandeNom({ visible, titre, initial, onValider, onFermer, multi
         )}
         {enPlus}
         <View style={s.boiteActions}>
-          <Bouton texte="Annuler" variante="secondaire" compact onPress={onFermer} style={{ flex: 1 }} />
+          <Bouton texte={tr('Annuler', 'Cancel')} variante="secondaire" compact onPress={onFermer} style={{ flex: 1 }} />
           <Bouton texte={libelle} compact onPress={() => ok && onValider(nom.trim())} style={{ flex: 1, opacity: ok ? 1 : 0.5 }} />
         </View>
       </Pressable>

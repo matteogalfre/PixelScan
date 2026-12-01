@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cheminTrait, enregistrerSignature, useSignature, type Signature } from '../lib/signature';
 import { c, f, r } from '../theme';
 import { Bouton, T } from './ui';
+import { tr } from '../lib/i18n';
 
 const ENCRE = '#101828';
 const EPAISSEUR = 3.2;
@@ -75,8 +76,8 @@ export function PadSignature({ visible, onFini, onFermer }: { visible: boolean; 
 
   return (
     <View style={[StyleSheet.absoluteFill, s.fond, { paddingTop: ins.top + 24, paddingBottom: ins.bottom + 20 }]}>
-      <T v="titre" style={{ fontSize: 26 }}>Votre signature</T>
-      <T v="petit" style={{ fontSize: 15, marginTop: 6 }}>Signez du doigt dans le cadre. Elle sera gardée pour les prochaines fois, sur ce téléphone seulement.</T>
+      <T v="titre" style={{ fontSize: 26 }}>{tr('Votre signature', 'Your signature')}</T>
+      <T v="petit" style={{ fontSize: 15, marginTop: 6 }}>{tr('Signez du doigt dans le cadre. Elle sera gardée pour les prochaines fois, sur ce téléphone seulement.', 'Sign with your finger inside the frame. It is kept for next time, on this phone only.')}</T>
       <View style={[s.feuille, { width: lw, height: lh }]} {...geste.panHandlers}>
         <Svg width={lw} height={lh} pointerEvents="none">
           <Line x1={24} y1={lh * 0.72} x2={lw - 24} y2={lh * 0.72} stroke="#C9CED8" strokeWidth={1.5} strokeDasharray="6 6" />
@@ -84,17 +85,17 @@ export function PadSignature({ visible, onFini, onFermer }: { visible: boolean; 
             <Path key={i} d={cheminTrait(t, 1)} stroke={ENCRE} strokeWidth={EPAISSEUR} strokeLinecap="round" strokeLinejoin="round" fill="none" />
           ))}
         </Svg>
-        {tous.length === 0 && <T style={s.indice}>Signez ici</T>}
+        {tous.length === 0 && <T style={s.indice}>{tr('Signez ici', 'Sign here')}</T>}
       </View>
       <View style={{ flex: 1 }} />
       <View style={s.actions}>
-        <Bouton texte="Effacer" icone="refresh" variante="secondaire" onPress={() => setTraits([])} style={{ flex: 1 }} />
-        <Bouton texte="Enregistrer" icone="checkmark" onPress={enregistrer} style={{ flex: 1.3, opacity: traits.length ? 1 : 0.5 }} />
+        <Bouton texte={tr('Effacer', 'Clear')} icone="refresh" variante="secondaire" onPress={() => setTraits([])} style={{ flex: 1 }} />
+        <Bouton texte={tr('Enregistrer', 'Save')} icone="checkmark" onPress={enregistrer} style={{ flex: 1.3, opacity: traits.length ? 1 : 0.5 }} />
       </View>
-      <Bouton texte="Annuler" variante="secondaire" compact onPress={onFermer} style={{ marginTop: 10 }} />
+      <Bouton texte={tr('Annuler', 'Cancel')} variante="secondaire" compact onPress={onFermer} style={{ marginTop: 10 }} />
       {existante && (
         <Bouton
-          texte="Supprimer ma signature"
+          texte={tr('Supprimer ma signature', 'Delete my signature')}
           icone="trash-outline"
           variante="danger"
           compact

@@ -4,6 +4,7 @@ import { BackHandler, Pressable, StyleSheet, TextInput, View } from 'react-nativ
 import { DOSSIER_DEFAUT, type Dossier } from '../lib/docs';
 import { c, f, r } from '../theme';
 import { Bouton, T } from './ui';
+import { tr } from '../lib/i18n';
 
 export const ICONES_DOSSIER = [
   'folder', 'medkit', 'briefcase', 'home', 'person', 'people', 'heart', 'game-controller',
@@ -51,7 +52,7 @@ export function EditeurDossier({ visible, initial, titre, existants, onValider, 
             value={nom}
             onChangeText={setNom}
             autoFocus
-            placeholder="Santé, Travail, Perso…"
+            placeholder={tr('Santé, Travail, Perso…', 'Health, Work, Personal…')}
             placeholderTextColor={c.pale}
             selectionColor={couleur}
             cursorColor={couleur}
@@ -59,8 +60,8 @@ export function EditeurDossier({ visible, initial, titre, existants, onValider, 
             returnKeyType="done"
           />
         </View>
-        {pris && <T v="petit" style={{ color: c.danger, marginTop: -6 }}>Ce dossier existe déjà</T>}
-        <T v="label">Icône</T>
+        {pris && <T v="petit" style={{ color: c.danger, marginTop: -6 }}>{tr('Ce dossier existe déjà', 'This folder already exists')}</T>}
+        <T v="label">{tr('Icône', 'Icon')}</T>
         <View style={s.grille}>
           {ICONES_DOSSIER.map((i) => (
             <Pressable key={i} onPress={() => setIcone(i)} style={[s.case, icone === i && { backgroundColor: `${couleur}26`, borderColor: couleur }]}>
@@ -68,7 +69,7 @@ export function EditeurDossier({ visible, initial, titre, existants, onValider, 
             </Pressable>
           ))}
         </View>
-        <T v="label">Couleur</T>
+        <T v="label">{tr('Couleur', 'Color')}</T>
         <View style={s.couleurs}>
           {COULEURS_DOSSIER.map((k) => (
             <Pressable key={k} onPress={() => setCouleur(k)} style={[s.pastille, { backgroundColor: k }, couleur === k && s.pastilleActive]}>
@@ -77,12 +78,12 @@ export function EditeurDossier({ visible, initial, titre, existants, onValider, 
           ))}
         </View>
         <View style={s.actions}>
-          <Bouton texte="Annuler" variante="secondaire" compact onPress={onFermer} style={{ flex: 1 }} />
-          <Bouton texte="Valider" compact onPress={() => ok && onValider({ nom: n, icone, couleur })} style={{ flex: 1, opacity: ok ? 1 : 0.5 }} />
+          <Bouton texte={tr('Annuler', 'Cancel')} variante="secondaire" compact onPress={onFermer} style={{ flex: 1 }} />
+          <Bouton texte={tr('Valider', 'OK')} compact onPress={() => ok && onValider({ nom: n, icone, couleur })} style={{ flex: 1, opacity: ok ? 1 : 0.5 }} />
         </View>
         {onSupprimer && (
           <Pressable onPress={onSupprimer} style={{ alignSelf: 'center', paddingTop: 4 }} hitSlop={8}>
-            <T v="petit" style={{ color: c.danger }}>Supprimer le dossier (ses documents restent)</T>
+            <T v="petit" style={{ color: c.danger }}>{tr('Supprimer le dossier (ses documents restent)', 'Delete folder (its documents stay)')}</T>
           </Pressable>
         )}
       </Pressable>

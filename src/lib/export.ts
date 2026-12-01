@@ -1,13 +1,14 @@
 import { Scanner } from '../../modules/scanner';
 import type { Doc } from './docs';
+import { tr } from './i18n';
 
 export type Format = 'pdf' | 'image';
 export type Qualite = 'petite' | 'moyenne' | 'normale' | 'max';
 
 export const QUALITES: { id: Qualite; libelle: string; cote: number; jpeg: number }[] = [
-  { id: 'petite', libelle: 'Petite', cote: 1000, jpeg: 55 },
-  { id: 'moyenne', libelle: 'Moyenne', cote: 1500, jpeg: 65 },
-  { id: 'normale', libelle: 'Normale', cote: 2000, jpeg: 75 },
+  { id: 'petite', libelle: tr('Petite', 'Small'), cote: 1000, jpeg: 55 },
+  { id: 'moyenne', libelle: tr('Moyenne', 'Medium'), cote: 1500, jpeg: 65 },
+  { id: 'normale', libelle: tr('Normale', 'Normal'), cote: 2000, jpeg: 75 },
   { id: 'max', libelle: 'Max', cote: 0, jpeg: 92 },
 ];
 
@@ -48,5 +49,5 @@ export async function enregistrer(doc: Doc, format: Format, qualite: Qualite, pa
     dernier = await Scanner.enregistrer(f, nom, format === 'pdf' ? 'application/pdf' : 'image/jpeg');
   }
   await Promise.all(fichiers.map((f) => Scanner.supprimer(f)));
-  return fichiers.length > 1 ? `${fichiers.length} images dans Téléchargements/PixelScan` : dernier;
+  return fichiers.length > 1 ? tr(`${fichiers.length} images dans Téléchargements/PixelScan`, `${fichiers.length} images in Downloads/PixelScan`) : dernier;
 }

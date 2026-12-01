@@ -1,0 +1,4 @@
+• Nouvel onglet Outils : fusion, pages, compression, mot de passe, conversions, numérotation
+• Pivoter à deux doigts les signatures et les textes
+• Dossiers avec icône et couleur
+• « Annoter » remplace « Signer »

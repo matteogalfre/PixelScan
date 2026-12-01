@@ -1,0 +1,2 @@
+• PixelScan is now available in English
+• It follows your phone's language, or the one set for PixelScan in Android settings

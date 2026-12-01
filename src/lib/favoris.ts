@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { Scanner } from '../../modules/scanner';
+import { enFrancais } from './i18n';
 
 /** Textes souvent posés sur les formulaires (nom, adresse, « Lu et approuvé »…), gardés dans l'app. */
 const FICHIER = `${Scanner.dossier()}/favoris.json`;
@@ -11,7 +12,7 @@ const abonnes = new Set<() => void>();
 async function charger() {
   if (liste === undefined) {
     const t = await Scanner.lireTexte(FICHIER);
-    liste = t ? (JSON.parse(t) as string[]) : ['Lu et approuvé', 'Bon pour accord'];
+    liste = t ? (JSON.parse(t) as string[]) : (enFrancais ? ['Lu et approuvé', 'Bon pour accord'] : ['Read and approved', 'Approved']);
     abonnes.forEach((f) => f());
   }
 }

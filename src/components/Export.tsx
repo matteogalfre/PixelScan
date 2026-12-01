@@ -3,12 +3,13 @@ import { StyleSheet, ToastAndroid, View } from 'react-native';
 import type { Doc } from '../lib/docs';
 import { enregistrer, partager, QUALITES, type Format, type Qualite } from '../lib/export';
 import { Bouton, Feuille, Segment, T } from './ui';
+import { tr } from '../lib/i18n';
 
 const AIDE: Record<Qualite, string> = {
-  petite: 'Le plus léger, pour un mail ou une messagerie.',
-  moyenne: 'Léger et lisible.',
-  normale: 'Le bon compromis : net et raisonnable.',
-  max: 'Pleine définition, pour imprimer ou archiver.',
+  petite: tr('Le plus léger, pour un mail ou une messagerie.', 'Smallest, for email or messaging.'),
+  moyenne: tr('Léger et lisible.', 'Light and readable.'),
+  normale: tr('Le bon compromis : net et raisonnable.', 'The right balance: sharp and reasonable.'),
+  max: tr('Pleine définition, pour imprimer ou archiver.', 'Full resolution, for printing or archiving.'),
 };
 
 /** Format, qualité, puis Partager ou Enregistrer. */
@@ -27,30 +28,30 @@ export function Export({ doc, action, onFermer, pages }: {
         await partager(doc, format, qualite, pages);
       } else {
         const ou = await enregistrer(doc, format, qualite, pages);
-        ToastAndroid.show(`Enregistré dans ${ou}`, ToastAndroid.LONG);
+        ToastAndroid.show(tr(`Enregistré dans ${ou}`, `Saved to ${ou}`), ToastAndroid.LONG);
       }
       onFermer();
     } catch (e) {
-      ToastAndroid.show(`Échec : ${(e as Error).message}`, ToastAndroid.LONG);
+      ToastAndroid.show(tr(`Échec : ${(e as Error).message}`, `Failed: ${(e as Error).message}`), ToastAndroid.LONG);
     } finally {
       setOccupe(false);
     }
   };
 
   return (
-    <Feuille visible={!!action} onFermer={onFermer} titre={action === 'enregistrer' ? 'Enregistrer' : 'Partager'}>
+    <Feuille visible={!!action} onFermer={onFermer} titre={action === 'enregistrer' ? tr('Enregistrer', 'Save') : tr('Partager', 'Share')}>
       <View style={s.corps}>
-        <T v="label">Format</T>
+        <T v="label">{tr('Format', 'Format')}</T>
         <Segment
-          options={[{ id: 'pdf', libelle: 'PDF' }, { id: 'image', libelle: 'Images JPEG' }]}
+          options={[{ id: 'pdf', libelle: 'PDF' }, { id: 'image', libelle: tr('Images JPEG', 'JPEG images') }]}
           valeur={format}
           onChange={setFormat}
         />
-        <T v="label" style={{ marginTop: 10 }}>Qualité</T>
+        <T v="label" style={{ marginTop: 10 }}>{tr('Qualité', 'Quality')}</T>
         <Segment options={QUALITES.map((q) => ({ id: q.id, libelle: q.libelle }))} valeur={qualite} onChange={setQualite} />
-        <T v="petit">{AIDE[qualite]}{format === 'pdf' ? ' Pages au format A4.' : ''}</T>
+        <T v="petit">{AIDE[qualite]}{format === 'pdf' ? tr(' Pages au format A4.', ' A4 pages.') : ''}</T>
         <Bouton
-          texte={action === 'enregistrer' ? 'Enregistrer dans Téléchargements' : 'Partager'}
+          texte={action === 'enregistrer' ? tr('Enregistrer dans Téléchargements', 'Save to Downloads') : tr('Partager', 'Share')}
           icone={action === 'enregistrer' ? 'download-outline' : 'share-social-outline'}
           onPress={lancer}
           occupe={occupe}

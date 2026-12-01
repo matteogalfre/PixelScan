@@ -1,0 +1,31 @@
+PixelScan turns your phone into a document scanner. The app has no permission to access the internet, so your scans never leave the phone.
+
+Available in English and French: the app follows your phone's language, or the per-app language setting in Android.
+
+<b>Scan</b>
+• Live document detection, by a small neural network running on the phone
+• Automatic capture as soon as the page stops moving, several pages in a row
+• ID card mode: front and back at real size on one A4 page
+• Manual crop (8 handles and a magnifier), rotation
+• Original, Auto (shadows removed), Sharp B&W and Bright filters, with brightness and contrast
+
+<b>Annotate and organize</b>
+• Draw your signature once, then place it in one gesture
+• Text, date and check mark, with two fingers to resize and rotate
+• Reorder, rotate, duplicate and extract pages, merge documents
+• Folders with an icon and a color
+
+<b>PDF tools</b>
+Merge, organize pages, compress, add or remove a password, images to PDF, PDF to images, page numbers. Text and links inside PDFs are kept.
+
+<b>Import and export</b>
+• Import photos and PDFs, or share them to PixelScan from any app
+• Export as PDF (A4 pages) or JPEG, in four quality levels
+
+<b>Privacy</b>
+• No internet permission: the app cannot send anything
+• No automatic cloud backup: documents stay in the app's private storage
+• Fingerprint lock, and no document preview in recent apps
+• Permissions: camera and fingerprint. Imported files go through Android's pickers, with no storage access
+
+Edge detection uses the FairScan segmentation model (GPL-3.0).

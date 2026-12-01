@@ -9,6 +9,7 @@ import { c, r } from '../theme';
 import { Export } from './Export';
 import { EditeurDossier } from './EditeurDossier';
 import { Attente, DemandeNom, Feuille, LigneMenu, T } from './ui';
+import { tr } from '../lib/i18n';
 
 /** Menu « ⋯ » d'un document : renommer, ranger, partager, enregistrer, fusionner, supprimer. */
 export function MenuDoc({ doc, onFermer, apresSuppression, apresFusion }: {
@@ -30,9 +31,9 @@ export function MenuDoc({ doc, onFermer, apresSuppression, apresFusion }: {
   const supprimer = () => {
     if (!doc) return;
     onFermer();
-    Alert.alert('Supprimer ce document ?', `« ${doc.nom} » et ses ${nbPages(doc.pages.length)} seront effacés de l'app.`, [
-      { text: 'Annuler', style: 'cancel' },
-      { text: 'Supprimer', style: 'destructive', onPress: async () => { await supprimerDoc(doc.id); apresSuppression?.(); } },
+    Alert.alert(tr('Supprimer ce document ?', 'Delete this document?'), tr(`« ${doc.nom} » et ses ${nbPages(doc.pages.length)} seront effacés de l'app.`, `“${doc.nom}” and its ${nbPages(doc.pages.length)} will be erased from the app.`), [
+      { text: tr('Annuler', 'Cancel'), style: 'cancel' },
+      { text: tr('Supprimer', 'Delete'), style: 'destructive', onPress: async () => { await supprimerDoc(doc.id); apresSuppression?.(); } },
     ]);
   };
 
@@ -40,12 +41,12 @@ export function MenuDoc({ doc, onFermer, apresSuppression, apresFusion }: {
     if (!cible) return;
     setFusion(false);
     Alert.alert(
-      'Fusionner ?',
-      `Les ${nbPages(cible.pages.length)} de « ${cible.nom} » vont à la fin de « ${vers.nom} ». « ${cible.nom} » disparaîtra ensuite.`,
+      tr('Fusionner ?', 'Merge?'),
+      tr(`Les ${nbPages(cible.pages.length)} de « ${cible.nom} » vont à la fin de « ${vers.nom} ». « ${cible.nom} » disparaîtra ensuite.`, `The ${nbPages(cible.pages.length)} of “${cible.nom}” go to the end of “${vers.nom}”. “${cible.nom}” is then removed.`),
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: tr('Annuler', 'Cancel'), style: 'cancel' },
         {
-          text: 'Fusionner',
+          text: tr('Fusionner', 'Merge'),
           onPress: async () => {
             setTravail(true);
             try { await fusionner(cible.id, vers.id); } finally { setTravail(false); }
@@ -70,15 +71,15 @@ export function MenuDoc({ doc, onFermer, apresSuppression, apresFusion }: {
             </View>
           </View>
         )}
-        <LigneMenu icone="pencil-outline" texte="Renommer" onPress={() => ouvrir(() => setNommer(true))} />
-        <LigneMenu icone="folder-outline" texte="Ranger dans un dossier" detail={d?.dossier ?? 'Aucun dossier'} onPress={() => ouvrir(() => setRanger(true))} />
-        <LigneMenu icone="share-social-outline" texte="Partager" onPress={() => ouvrir(() => setExporter('partager'))} />
-        <LigneMenu icone="download-outline" texte="Enregistrer" detail="Dans Téléchargements/PixelScan" onPress={() => ouvrir(() => setExporter('enregistrer'))} />
-        {docs.length > 1 && <LigneMenu icone="git-merge-outline" texte="Fusionner avec…" detail="Ajouter ses pages à un autre document" onPress={() => ouvrir(() => setFusion(true))} />}
-        <LigneMenu icone="trash-outline" texte="Supprimer" onPress={supprimer} danger />
+        <LigneMenu icone="pencil-outline" texte={tr('Renommer', 'Rename')} onPress={() => ouvrir(() => setNommer(true))} />
+        <LigneMenu icone="folder-outline" texte={tr('Ranger dans un dossier', 'Move to folder')} detail={d?.dossier ?? tr('Aucun dossier', 'No folder')} onPress={() => ouvrir(() => setRanger(true))} />
+        <LigneMenu icone="share-social-outline" texte={tr('Partager', 'Share')} onPress={() => ouvrir(() => setExporter('partager'))} />
+        <LigneMenu icone="download-outline" texte={tr('Enregistrer', 'Save')} detail={tr('Dans Téléchargements/PixelScan', 'In Downloads/PixelScan')} onPress={() => ouvrir(() => setExporter('enregistrer'))} />
+        {docs.length > 1 && <LigneMenu icone="git-merge-outline" texte={tr('Fusionner avec…', 'Merge with…')} detail={tr('Ajouter ses pages à un autre document', 'Add its pages to another document')} onPress={() => ouvrir(() => setFusion(true))} />}
+        <LigneMenu icone="trash-outline" texte={tr('Supprimer', 'Delete')} onPress={supprimer} danger />
       </Feuille>
 
-      <Feuille visible={ranger} onFermer={() => setRanger(false)} titre="Ranger dans…">
+      <Feuille visible={ranger} onFermer={() => setRanger(false)} titre={tr('Ranger dans…', 'Move to…')}>
         <ScrollView style={{ maxHeight: 380 }}>
           {dossiers.map((d) => (
             <LigneMenu
@@ -86,18 +87,18 @@ export function MenuDoc({ doc, onFermer, apresSuppression, apresFusion }: {
               icone={d.icone as any}
               couleur={d.couleur}
               texte={d.nom}
-              detail={cible?.dossier === d.nom ? 'Dossier actuel' : undefined}
+              detail={cible?.dossier === d.nom ? tr('Dossier actuel', 'Current folder') : undefined}
               onPress={async () => { setRanger(false); if (cible) await rangerDoc(cible.id, d.nom); }}
             />
           ))}
         </ScrollView>
-        <LigneMenu icone="add-circle-outline" texte="Nouveau dossier…" onPress={() => { setRanger(false); setTimeout(() => setNouveauDossier(true), 250); }} />
+        <LigneMenu icone="add-circle-outline" texte={tr('Nouveau dossier…', 'New folder…')} onPress={() => { setRanger(false); setTimeout(() => setNouveauDossier(true), 250); }} />
         {cible?.dossier && (
-          <LigneMenu icone="remove-circle-outline" texte="Sortir du dossier" onPress={async () => { setRanger(false); await rangerDoc(cible.id, undefined); }} />
+          <LigneMenu icone="remove-circle-outline" texte={tr('Sortir du dossier', 'Remove from folder')} onPress={async () => { setRanger(false); await rangerDoc(cible.id, undefined); }} />
         )}
       </Feuille>
 
-      <Feuille visible={fusion} onFermer={() => setFusion(false)} titre="Fusionner avec…">
+      <Feuille visible={fusion} onFermer={() => setFusion(false)} titre={tr('Fusionner avec…', 'Merge with…')}>
         <ScrollView style={{ maxHeight: 460 }}>
           {autres.map((x) => (
             <LigneMenu key={x.id} icone="document-outline" texte={x.nom} detail={`${dateCourte(x.cree)} · ${nbPages(x.pages.length)}`} onPress={() => fusionnerAvec(x)} />
@@ -107,15 +108,15 @@ export function MenuDoc({ doc, onFermer, apresSuppression, apresFusion }: {
 
       <DemandeNom
         visible={nommer}
-        titre="Renommer"
+        titre={tr('Renommer', 'Rename')}
         initial={cible?.nom ?? ''}
-        verifier={(n) => (nomPris(n, cible?.id) ? "Un document porte déjà ce nom" : null)}
+        verifier={(n) => (nomPris(n, cible?.id) ? tr('Un document porte déjà ce nom', 'A document already has this name') : null)}
         onFermer={() => setNommer(false)}
         onValider={async (nom) => { if (cible) await renommer(cible.id, nom); setNommer(false); }}
       />
       <EditeurDossier
         visible={nouveauDossier}
-        titre="Nouveau dossier"
+        titre={tr('Nouveau dossier', 'New folder')}
         existants={dossiers}
         onFermer={() => setNouveauDossier(false)}
         onValider={async (d) => {
@@ -125,7 +126,7 @@ export function MenuDoc({ doc, onFermer, apresSuppression, apresFusion }: {
         }}
       />
       <Export doc={cible} action={exporter} onFermer={() => setExporter(null)} />
-      {travail && <Attente texte="Fusion…" />}
+      {travail && <Attente texte={tr('Fusion…', 'Merging…')} />}
     </>
   );
 }

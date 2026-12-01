@@ -12,6 +12,7 @@ import { Scanner } from '../../modules/scanner';
 import { Partages } from '../components/Partages';
 import { Bouton, T } from '../components/ui';
 import { chargerDocs, RACINE } from '../lib/docs';
+import { tr } from '../lib/i18n';
 import { c } from '../theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -36,8 +37,8 @@ export default function Layout() {
       const dispo = (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync());
       if (!dispo) { setVerrouille(false); return; }
       const r = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Déverrouiller PixelScan',
-        cancelLabel: 'Annuler',
+        promptMessage: tr('Déverrouiller PixelScan', 'Unlock PixelScan'),
+        cancelLabel: tr('Annuler', 'Cancel'),
         disableDeviceFallback: false,
       });
       if (r.success) setVerrouille(false);
@@ -79,11 +80,11 @@ export default function Layout() {
             <Image source={require('../../assets/icon.png')} style={s.logo} />
           </View>
           <T v="titre" style={{ fontSize: 28 }}>PixelScan</T>
-          <T v="petit" style={{ fontSize: 15 }}>Vos documents sont verrouillés.</T>
-          <Bouton texte="Déverrouiller" icone="finger-print" onPress={deverrouiller} style={{ alignSelf: 'stretch', marginTop: 28 }} />
+          <T v="petit" style={{ fontSize: 15 }}>{tr('Vos documents sont verrouillés.', 'Your documents are locked.')}</T>
+          <Bouton texte={tr('Déverrouiller', 'Unlock')} icone="finger-print" onPress={deverrouiller} style={{ alignSelf: 'stretch', marginTop: 28 }} />
           <View style={s.pied}>
             <Ionicons name="shield-checkmark-outline" size={14} color={c.pale} />
-            <T v="petit" style={{ color: c.pale }}>Tout reste sur ce téléphone</T>
+            <T v="petit" style={{ color: c.pale }}>{tr('Tout reste sur ce téléphone', 'Everything stays on this phone')}</T>
           </View>
         </View>
       )}
