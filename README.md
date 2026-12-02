@@ -1,41 +1,46 @@
 <div align="center">
-  <img src="docs/banner.png" alt="PixelScan, the offline document scanner for Android">
+  <img src="assets/icon.png" width="140" height="140" alt="PixelScan icon">
+  <h1>PixelScan for Android</h1>
+  <p>A document scanner that never goes online: the app has no internet permission, so your scans never leave your phone.</p>
+  <p>Live page detection, signatures, and PDF tools that keep text and links intact. No account, no ads, no cloud.</p>
+
+  <img alt="License" src="https://img.shields.io/github/license/matteogalfre/PixelScan?color=6274ff&style=flat-square">
+  <img alt="Last commit" src="https://img.shields.io/github/last-commit/matteogalfre/PixelScan?color=6274ff&style=flat-square">
+  <img alt="Android" src="https://img.shields.io/badge/platform-Android%209+-6274ff?style=flat-square">
 </div>
 
-<br>
+Most scanner apps want an account, upload your pages to a cloud, or stamp a watermark on them. PixelScan does the whole job on the phone: it finds the page, straightens it, cleans it up for printing, and turns it into a PDF you can sign, merge or protect.
 
-PixelScan is a document scanner for Android that works fully offline. The app has no internet permission, so your scans never leave your phone.
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1-documents.png" width="160" alt="Documents and folders">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2-pages.png" width="160" alt="Pages of a document">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3-annotate.png" width="160" alt="Signature and date on a page">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4-tools.png" width="160" alt="PDF tools">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5-merge.png" width="160" alt="Merging PDFs">
+</p>
 
 ## Download
 
 [<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="60">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/matteogalfre/PixelScan)
 [<img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="60">](https://github.com/matteogalfre/PixelScan/releases/latest)
 
-Obtainium installs updates straight from this repository's releases. Android 9 or later, arm64 phones. Available in English and French: the app follows your phone's language, or the language you pick for PixelScan in Android settings.
-
-## Screenshots
-
-<p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1-documents.png" width="19%" alt="Documents">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2-pages.png" width="19%" alt="Pages of a document">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3-annotate.png" width="19%" alt="Signature and date on a page">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4-tools.png" width="19%" alt="PDF tools">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5-merge.png" width="19%" alt="Merging PDFs">
-</p>
+Obtainium keeps the app up to date straight from this repository's releases. Android 9 or newer, arm64 phones. In English and French: the app follows your phone's language, or the language you pick for PixelScan in Android settings.
 
 ## Features
 
-- **Scan**: live document detection (a small neural network running on the phone), automatic capture once the page stops moving, several pages in a row
-- **ID card**: front and back combined at real size on one A4 page
-- **Crop** by hand (8 handles and a magnifier), rotate
-- **Filters**: Original, Auto (shadows removed), Sharp B&W, Bright, plus brightness and contrast
-- **Annotate**: draw your signature once and place it in one gesture, add text (font, bold, favorite texts), the date or a check mark, two fingers to resize and rotate
-- **Pages**: drag to reorder, rotate, duplicate, extract as a new document, merge two documents
-- **Folders** with an icon and a color to keep documents tidy
-- **PDF tools** (lossless, text and links kept): merge, organize pages (remove, reorder, rotate, extract), compress, add or remove a password, images to PDF, PDF to images, page numbers
-- **Import** photos and PDFs, or share them to PixelScan from any app
-- **Export** as PDF (A4 pages) or JPEG in four quality levels, to share or save in Downloads/PixelScan
-- **Fingerprint lock**, and no document preview in recent apps
+- [x] Live page detection by a small neural network running on the phone, several pages in a row
+- [x] Manual capture by default, or automatic capture once the page stops moving
+- [x] ID card mode: front and back at real size on one A4 page
+- [x] Crop by hand (8 handles and a magnifier), rotate
+- [x] Filters: Original, Auto (shadows removed), Sharp B&W (pure white paper, ready to print), Bright, plus brightness and contrast
+- [x] Pinch or double tap to zoom on a page
+- [x] Draw your signature once and place it in one gesture, add text, the date or a check mark, two fingers to resize and rotate
+- [x] Reorder, rotate, duplicate and extract pages, merge two documents
+- [x] Folders with an icon and a color
+- [x] PDF tools that keep text and links: merge, organize pages, compress, add or remove a password, images to PDF, PDF to images, page numbers
+- [x] Import photos and PDFs, or share them to PixelScan from any app
+- [x] Export as PDF (A4 pages) or JPEG in four quality levels, to share or save in Downloads/PixelScan
+- [x] App lock with your phone's fingerprint or PIN, or a PixelScan code, and no document preview in recent apps
 
 ## Privacy
 
@@ -43,17 +48,7 @@ Obtainium installs updates straight from this repository's releases. Android 9 o
 - No automatic cloud backup: documents stay in the app's private storage.
 - Permissions: camera and fingerprint. Imported photos and PDFs go through Android's pickers, with no storage access.
 
-## Contributing
-
-Contributions are very welcome, big or small: bug reports, ideas, translations, design tweaks, pull requests.
-
-- Found a bug or have an idea? [Open an issue](https://github.com/matteogalfre/PixelScan/issues/new/choose).
-- Want to add your language? Open an issue and I'll point you to the strings. All the UI text goes through `src/lib/i18n.ts`.
-- Sending code? Fork the repo, branch from `main`, keep the change focused, and open a pull request. For bigger changes, open an issue first so we can agree on the approach.
-
-The full guide is in [CONTRIBUTING.md](https://github.com/matteogalfre/.github/blob/main/CONTRIBUTING.md). If PixelScan is useful to you, a ⭐ on the repo helps other people find it.
-
-## Build
+## Run it from source
 
 ```bash
 npm install
@@ -63,11 +58,20 @@ scripts/build-apk.sh --install  # then install it on the connected phone
 
 The signing key lives outside the repository (see the header of `scripts/build-apk.sh`).
 
+## Feedback and contributions
+
+***All contributions are very welcome!*** Bug reports, ideas, translations, design tweaks, pull requests.
+
+- Found a bug or have an idea? [Open an issue](https://github.com/matteogalfre/PixelScan/issues/new/choose).
+- Want to add your language? Open an issue and I'll point you to the strings. All the UI text goes through `src/lib/i18n.ts`.
+- Sending code? Fork the repo, branch from `main`, keep the change focused, and open a pull request. For bigger changes, open an issue first so we can agree on the approach.
+
+The full guide is in [CONTRIBUTING.md](https://github.com/matteogalfre/.github/blob/main/CONTRIBUTING.md). If PixelScan is useful to you, a ⭐ on the repo helps other people find it.
+
+## Credits
+
+Edge detection uses the [FairScan](https://github.com/pynicolas/fairscan-segmentation-model) segmentation model (v1.2.0, GPL-3.0, © The FairScan authors), bundled unchanged in `modules/scanner/android/src/main/assets/fairscan-segmentation-model.tflite` (SHA-256 `96e14d7e610dd0c27b768b228fbc553b4ec119ebe68f3a3594029a25400691d2`). Image processing by [OpenCV](https://opencv.org), PDF tools by [PdfBox-Android](https://github.com/TomRoush/PdfBox-Android), the model runs on [LiteRT](https://ai.google.dev/edge/litert) and the camera on [CameraX](https://developer.android.com/media/camera/camerax) (all Apache 2.0).
+
 ## License
 
-GPL-3.0 (see `LICENSE`).
-
-Edge detection uses the [FairScan](https://github.com/pynicolas/fairscan-segmentation-model) segmentation model
-(v1.2.0, GPL-3.0, © The FairScan authors), bundled unchanged in
-`modules/scanner/android/src/main/assets/fairscan-segmentation-model.tflite`
-(SHA-256 `96e14d7e610dd0c27b768b228fbc553b4ec119ebe68f3a3594029a25400691d2`).
+PixelScan is licensed under the [GNU General Public License v3](LICENSE): you can use, study, change and share it, as long as your version stays open too.
