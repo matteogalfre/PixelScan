@@ -8,11 +8,13 @@ import { Scanner, type Filtre } from '../../modules/scanner';
 import { Attente, Bouton, Curseur, DemandeNom, Entete, Rond, T } from '../components/ui';
 import { getBrouillon, setBrouillon, useBrouillon } from '../lib/brouillon';
 import {
-  creerDoc, fichier, getDoc, majDoc, nomLibre, nomParDefaut, nomPris, nouvelId, rangerSource, remplacerPage, rendrePage, type Page,
+  creerDoc, fichier, getDoc, majDoc, nomLibre, nomParDefaut, nomPris, nouvelId, RACINE, remplacerPage, rendrePage, type Page,
 } from '../lib/docs';
 import { CACHE } from '../lib/scan';
 import { c, f, r } from '../theme';
 import { tr } from '../lib/i18n';
+import { ImageZoom } from '../components/ImageZoom';
+import { signaler } from '../lib/erreurs';
 
 const FILTRES: { id: Filtre; libelle: string }[] = [
   { id: 'original', libelle: 'Original' },
@@ -28,6 +30,7 @@ export default function Filtres() {
   const page = b.pages[Math.min(i, b.pages.length - 1)];
   const [apercu, setApercu] = useState<string | null>(null);
   const [calcul, setCalcul] = useState(false);
+  const [rate, setRate] = useState(false);
   const [vignettes, setVignettes] = useState<Partial<Record<Filtre, string>>>({});
   const [reglages, setReglages] = useState(false);
   const [nommer, setNommer] = useState(false);
@@ -40,8 +43,12 @@ export default function Filtres() {
     setCalcul(true);
     const t = setTimeout(async () => {
       const dest = `${CACHE}/a_${page.id}_${n}.jpg`;
-      await Scanner.rendre(page.source, page.coins, b.filtre, b.luminosite, b.contraste, 1400, dest, 85);
-      if (n === jeton.current) { setApercu(dest); setCalcul(false); }
+      try {
+        await Scanner.rendre(page.source, page.coins, b.filtre, b.luminosite, b.contraste, 1400, dest, 85);
+        if (n === jeton.current) { setApercu(dest); setRate(false); setCalcul(false); }
+      } catch {
+        if (n === jeton.current) { setApercu(null); setRate(true); setCalcul(false); }
+      }
     }, 100);
     return () => clearTimeout(t);
   }, [page?.id, page?.source, page?.coins, b.filtre, b.luminosite, b.contraste]);
@@ -53,8 +60,9 @@ export default function Filtres() {
       const v: Partial<Record<Filtre, string>> = {};
       for (const x of FILTRES) {
         const dest = `${CACHE}/v_${page.id}_${x.id}_${Date.now().toString(36)}.jpg`;
-        await Scanner.rendre(page.source, page.coins, x.id, 0, 0, 280, dest, 80);
-        v[x.id] = dest;
+        const ok = await Scanner.rendre(page.source, page.coins, x.id, 0, 0, 280, dest, 80).then(() => true, () => false);
+        if (!vivant) return;
+        if (ok) v[x.id] = dest;
         if (vivant) setVignettes({ ...v });
       }
     })();
@@ -70,10 +78,17 @@ export default function Filtres() {
   const enregistrer = async (nom?: string) => {
     setNommer(false);
     setEnregistrement(true);
+    const x = getBrouillon();
+    const docId = x.mode === 'nouveau' ? nouvelId() : x.docId!;
+    const pages: Page[] = [];
+    // les photos du brouillon sont copiées, jamais déplacées : en cas d'échec, le scan reste intact
+    const crees: string[] = [];
+    const copier = async (src: string, pageId: string) => {
+      const dest = await Scanner.copier(src, `${RACINE}/${docId}/s_${pageId}_${Date.now().toString(36)}.jpg`);
+      crees.push(dest);
+      return dest;
+    };
     try {
-      const x = getBrouillon();
-      const docId = x.mode === 'nouveau' ? nouvelId() : x.docId!;
-      const pages: Page[] = [];
       if (x.carte && x.pages.length === 2 && x.mode !== 'edition') {
         // recto et verso redressés et filtrés, puis réunis sur une page A4
         const rendus: string[] = [];
@@ -84,13 +99,13 @@ export default function Filtres() {
         }
         const pageId = nouvelId();
         const compo = await Scanner.composerCarte(rendus[0], rendus[1], `${CACHE}/carte_a4_${pageId}.jpg`);
-        const source = await rangerSource(docId, `${pageId}_${Date.now().toString(36)}`, compo);
+        const source = await copier(compo, pageId);
         pages.push(await rendrePage(docId, {
           id: pageId, source, largeur: 2480, hauteur: 3508, coins: null, filtre: 'original', luminosite: 0, contraste: 0,
         }));
       } else for (const p of x.pages) {
         const pageId = x.mode === 'edition' ? x.pageId! : p.id;
-        const source = await rangerSource(docId, `${pageId}_${Date.now().toString(36)}`, p.source);
+        const source = await copier(p.source, pageId);
         pages.push(await rendrePage(docId, {
           id: pageId, source, largeur: p.largeur, hauteur: p.hauteur, coins: p.coins,
           filtre: x.filtre, luminosite: x.luminosite, contraste: x.contraste,
@@ -99,17 +114,27 @@ export default function Filtres() {
           rotation: x.mode === 'edition' ? getDoc(docId)?.pages.find((q) => q.id === x.pageId)?.rotation : undefined,
         }));
       }
-      Scanner.supprimer(CACHE);
-      setBrouillon((y) => ({ ...y, pages: [] }));
+      if (x.mode === 'nouveau') await creerDoc(nom ?? nomParDefaut(), pages, docId);
+      else if (x.mode === 'ajout') await majDoc(docId, (d) => ({ ...d, pages: [...d.pages, ...pages] }));
+      else await remplacerPage(docId, pages[0]);
+    } catch (e) {
+      // rien d'enregistré : on retire ce qui a déjà été écrit et le brouillon reste là pour réessayer
+      if (x.mode === 'nouveau') await Scanner.supprimer(`${RACINE}/${docId}`).catch(() => false);
+      else await Promise.all([...crees, ...pages.flatMap((q) => [q.rendu, q.miniature])].map((f) => Scanner.supprimer(f).catch(() => false)));
+      signaler(e, tr("Le document n'a pas pu être enregistré", 'The document could not be saved'));
+      setEnregistrement(false);
+      return;
+    }
+    // index écrit : le brouillon peut partir
+    Scanner.supprimer(CACHE);
+    setBrouillon((y) => ({ ...y, pages: [] }));
+    try {
       if (x.mode === 'nouveau') {
-        await creerDoc(nom ?? nomParDefaut(), pages, docId);
         router.dismissAll();
         router.push({ pathname: '/doc/[id]', params: { id: docId } });
       } else if (x.mode === 'ajout') {
-        await majDoc(docId, (d) => ({ ...d, pages: [...d.pages, ...pages] }));
         router.dismissTo({ pathname: '/doc/[id]', params: { id: docId } });
       } else {
-        await remplacerPage(docId, pages[0]);
         router.dismissTo({ pathname: '/page', params: { doc: docId, page: x.pageId! } });
       }
     } finally {
@@ -130,8 +155,14 @@ export default function Filtres() {
       </Entete>
 
       <View style={s.scene}>
-        {apercu && <Image source={fichier(apercu)} style={s.apercu} contentFit="contain" transition={120} />}
-        {calcul && <View style={s.calcul}><Ionicons name="sparkles" size={14} color={c.menthe} /><T style={s.calculTexte}>Rendu…</T></View>}
+        {apercu && <View style={s.apercu}><ImageZoom source={apercu} cle={String(i)} /></View>}
+        {rate && !calcul && (
+          <View style={s.rate}>
+            <Ionicons name="alert-circle-outline" size={28} color={c.doux} />
+            <T v="petit" style={{ textAlign: 'center' }}>{tr("Cette page n'a pas pu être affichée. Essayez un autre rendu ou reprenez la photo.", "This page couldn't be shown. Try another filter or retake the photo.")}</T>
+          </View>
+        )}
+        {calcul && <View style={s.calcul}><Ionicons name="sparkles" size={14} color={c.menthe} /><T style={s.calculTexte}>{tr('Rendu…', 'Rendering…')}</T></View>}
         {b.pages.length > 1 && (
           <View style={s.pager}>
             <Rond nom="chevron-back" variante="verre" disabled={i === 0} onPress={() => setI((n) => n - 1)} />
@@ -152,7 +183,14 @@ export default function Filtres() {
           {FILTRES.map((x) => {
             const actif = b.filtre === x.id;
             return (
-              <Pressable key={x.id} onPress={() => setBrouillon((y) => ({ ...y, filtre: x.id }))} style={s.filtre}>
+              <Pressable
+                key={x.id}
+                onPress={() => setBrouillon((y) => ({ ...y, filtre: x.id }))}
+                style={s.filtre}
+                accessibilityRole="radio"
+                accessibilityLabel={x.libelle}
+                accessibilityState={{ selected: actif, checked: actif }}
+              >
                 <View style={[s.filtreImage, actif && s.filtreActif]}>
                   {vignettes[x.id] && <Image source={fichier(vignettes[x.id]!)} style={StyleSheet.absoluteFill} contentFit="cover" />}
                   {actif && <View style={s.coche}><Ionicons name="checkmark" size={14} color={c.fond} /></View>}
@@ -186,6 +224,7 @@ const s = StyleSheet.create({
   plein: { flex: 1, backgroundColor: c.fond },
   scene: { flex: 1, padding: 16 },
   apercu: { flex: 1 },
+  rate: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 40 },
   calcul: { position: 'absolute', top: 24, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(20,22,28,0.8)', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
   calculTexte: { fontFamily: f.moyen, fontSize: 12.5 },
   pager: { position: 'absolute', bottom: 24, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14 },

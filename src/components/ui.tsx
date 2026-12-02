@@ -65,19 +65,26 @@ export function Rond({ nom, onPress, taille = 22, style, variante = 'nu', couleu
 }
 
 /** Bouton pilule. primaire = dégradé de la marque ; secondaire = surface. */
-export function Bouton({ texte, onPress, icone, variante = 'primaire', occupe, style, compact }: {
+export function Bouton({ texte, onPress, icone, variante = 'primaire', occupe, desactive, style, compact }: {
   texte: string; onPress: () => void; icone?: Icone; variante?: 'primaire' | 'secondaire' | 'danger';
-  occupe?: boolean; style?: StyleProp<ViewStyle>; compact?: boolean;
+  occupe?: boolean; desactive?: boolean; style?: StyleProp<ViewStyle>; compact?: boolean;
 }) {
   const h = compact ? 46 : 56;
   const contenu = occupe ? <ActivityIndicator color={c.texte} /> : (
     <View style={s.boutonContenu}>
       {icone && <Ionicons name={icone} size={compact ? 19 : 21} color={variante === 'danger' ? c.danger : c.texte} />}
-      <Text style={[s.boutonTexte, compact && { fontSize: 15 }, variante === 'danger' && { color: c.danger }]}>{texte}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[s.boutonTexte, { flexShrink: 1 }, compact && { fontSize: 15 }, variante === 'danger' && { color: c.danger }]}>{texte}</Text>
     </View>
   );
   return (
-    <Pressable onPress={onPress} disabled={occupe} style={({ pressed }) => [{ borderRadius: h / 2, overflow: 'hidden' }, pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] }, style]}>
+    <Pressable
+      onPress={onPress}
+      disabled={occupe || desactive}
+      accessibilityRole="button"
+      accessibilityLabel={texte}
+      accessibilityState={{ disabled: !!(occupe || desactive), busy: !!occupe }}
+      style={({ pressed }) => [{ borderRadius: h / 2, overflow: 'hidden' }, desactive && { opacity: 0.45 }, pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] }, style]}
+    >
       {variante === 'primaire' ? (
         <LinearGradient colors={degradeAccent} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.bouton, { height: h }]}>{contenu}</LinearGradient>
       ) : (
@@ -143,7 +150,13 @@ export function Segment<K extends string>({ options, valeur, onChange }: {
       {options.map((o) => {
         const actif = o.id === valeur;
         return (
-          <Pressable key={o.id} onPress={() => onChange(o.id)} style={[s.segmentCase, actif && s.segmentActif]}>
+          <Pressable
+            key={o.id}
+            onPress={() => onChange(o.id)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: actif, checked: actif }}
+            style={[s.segmentCase, actif && s.segmentActif]}
+          >
             <Text style={[s.segmentTexte, actif && { color: c.texte }]}>{o.libelle}</Text>
           </Pressable>
         );

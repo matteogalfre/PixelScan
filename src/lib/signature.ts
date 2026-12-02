@@ -13,8 +13,8 @@ const abonnes = new Set<() => void>();
 
 export async function lireSignature(): Promise<Signature | null> {
   if (sig === undefined) {
-    const t = await Scanner.lireTexte(FICHIER);
-    sig = t ? (JSON.parse(t) as Signature) : null;
+    const t = await Scanner.lireTexte(FICHIER).catch(() => null);
+    try { sig = t ? (JSON.parse(t) as Signature) : null; } catch { sig = null; }
   }
   return sig;
 }

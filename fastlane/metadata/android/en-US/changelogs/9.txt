@@ -1,0 +1,6 @@
+• Settings: app lock (none, phone PIN or fingerprint, or a PixelScan code), auto capture, language, link to GitHub.
+• New Sharp B&W filter: pure white paper, ready to print.
+• Viewfinder without zoom effect, manual capture by default.
+• Pinch to zoom on pages.
+• Compression fixed on multi-page PDFs, lighter B&W PDFs.
+• Clearer error messages, safer saving, larger pages in Organize.

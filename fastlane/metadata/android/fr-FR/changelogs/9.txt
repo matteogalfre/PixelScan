@@ -1,0 +1,6 @@
+• Réglages : verrouillage (aucun, code ou empreinte du téléphone, ou code PixelScan), prise automatique, langue, lien vers GitHub.
+• Nouveau filtre Net N&B : papier bien blanc, prêt à imprimer.
+• Viseur sans effet de zoom, prise manuelle par défaut.
+• Zoom à deux doigts sur les pages.
+• Compression corrigée sur les PDF de plusieurs pages, PDF N&B plus légers.
+• Messages d'erreur plus clairs, enregistrement plus sûr, pages plus grandes dans Organiser.

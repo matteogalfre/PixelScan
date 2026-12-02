@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Scanner, type Fichier } from '../../modules/scanner';
 import { imagesPartagees, importerPdfs } from '../lib/scan';
 import { Attente } from './ui';
+import { signaler } from '../lib/erreurs';
+import { tr } from '../lib/i18n';
 
 /** Reçoit les fichiers partagés vers PixelScan (PDF → documents, images → recadrage). */
 export function Partages({ actif }: { actif: boolean }) {
@@ -21,6 +23,8 @@ export function Partages({ actif }: { actif: boolean }) {
         if (dernier && pdfs.length === 1) router.push({ pathname: '/doc/[id]', params: { id: dernier } });
       }
       if (images.length) await imagesPartagees(images.map((f) => f.uri));
+    } catch (e) {
+      signaler(e, tr('Ces fichiers ne peuvent pas être ouverts', 'These files cannot be opened'));
     } finally {
       setAttente(null);
       enCours.current = false;

@@ -62,6 +62,9 @@ type ScannerNative = {
   partageRecu(): Fichier[];
   addListener(evt: 'onPartage', f: (e: { fichiers: Fichier[] }) => void): { remove(): void };
   enregistrer(chemin: string, nom: string, mime: string): Promise<string>;
+  hacher(texte: string): Promise<string>;
+  aleatoire(octets: number): Promise<string>;
+  ouvrirLangue(): boolean;
 };
 
 export const Scanner = requireNativeModule<ScannerNative>('Scanner');

@@ -27,9 +27,10 @@ import kotlin.math.roundToInt
  * droites voisines.
  */
 object Detecteur {
-  private var pret = false
+  @Volatile private var pret = false
 
-  fun init(): Boolean {
+  /** Charge OpenCV au premier besoin (viseur, rendu, détection), pas au démarrage de l'app. */
+  @Synchronized fun init(): Boolean {
     if (!pret) pret = OpenCVLoader.initLocal()
     return pret
   }
@@ -177,10 +178,12 @@ object Detecteur {
         Imgproc.approxPolyDP(c2f, approx, eps * perim, true)
         val pts = approx.toArray()
         approx.release()
-        if (pts.size == 4 && Imgproc.isContourConvex(MatOfPoint(*pts)) &&
-          Imgproc.contourArea(MatOfPoint(*pts)) >= aireMin) {
-          trouve = affiner(ordonner(pts), tous); break
-        }
+        if (pts.size != 4) continue
+        // MatOfPoint temporaire libéré tout de suite : appelé à chaque image du direct
+        val quad = MatOfPoint(*pts)
+        val bon = Imgproc.isContourConvex(quad) && Imgproc.contourArea(quad) >= aireMin
+        quad.release()
+        if (bon) { trouve = affiner(ordonner(pts), tous); break }
       }
       c2f.release()
       if (trouve != null) break

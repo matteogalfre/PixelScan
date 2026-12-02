@@ -53,6 +53,15 @@ object Segmenteur {
 
   fun init(ctx: Context): Boolean = fil.submit(Callable { initSurFil(ctx) }).get()
 
+  /**
+   * Lance le chargement du modèle sans l'attendre (ouverture du viseur, fil principal) :
+   * les inférences passent par le même fil, donc après lui.
+   */
+  fun prechauffer(ctx: Context) {
+    val app = ctx.applicationContext
+    fil.execute { initSurFil(app) }
+  }
+
   private fun initSurFil(ctx: Context): Boolean {
     if (interprete != null) return true
     if (echec) return false
@@ -205,7 +214,9 @@ object Segmenteur {
   /** Part de l'image où quad et carte sont d'accord (type IoU). */
   private fun accord(q: Array<Point>, proba: Mat): Double {
     val masque = Mat.zeros(proba.size(), CvType.CV_8U)
-    Imgproc.fillConvexPoly(masque, MatOfPoint(*q), Scalar(255.0))
+    val poly = MatOfPoint(*q)
+    Imgproc.fillConvexPoly(masque, poly, Scalar(255.0))
+    poly.release()
     val dedans = Mat()
     Imgproc.threshold(proba, dedans, 0.5, 255.0, Imgproc.THRESH_BINARY)
     dedans.convertTo(dedans, CvType.CV_8U)

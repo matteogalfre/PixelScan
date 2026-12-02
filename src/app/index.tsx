@@ -6,13 +6,16 @@ import { useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MenuDoc, ouvrirDoc } from '../components/MenuDoc';
-import { Attente, DemandeNom, Feuille, LigneMenu, Rond, T } from '../components/ui';
-import { creerDossier, dateCourte, fichier, modifierDossier, useDocs, useDossiers, type Doc, type Dossier } from '../lib/docs';
+import { Attente, Bouton, DemandeNom, Feuille, LigneMenu, Rond, T } from '../components/ui';
+import { creerDossier, dateCourte, fichier, modifierDossier, nbPages, useDocs, useDossiers, type Doc, type Dossier } from '../lib/docs';
 import { EditeurDossier } from '../components/EditeurDossier';
 import { depuisGalerie, depuisPdf, scanner } from '../lib/scan';
 import { OUTILS } from '../lib/outils';
 import { locale, tr } from '../lib/i18n';
 import { c, degradeAccent, f, r } from '../theme';
+
+/** Pour chercher sans tenir compte des accents ni des majuscules (« ete » trouve « Été »). */
+const sansAccents = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const TRIS = [
   { id: 'recent', libelle: tr('Récents', 'Newest') },
@@ -30,6 +33,7 @@ export default function Accueil() {
   const [onglet, setOnglet] = useState<'docs' | 'outils'>('docs');
   const [tri, setTri] = useState<Tri>('recent');
   const [choixTri, setChoixTri] = useState(false);
+  const [plus, setPlus] = useState(false);
   const [menu, setMenu] = useState<Doc | undefined>();
   const [importer, setImporter] = useState(false);
   const [attente, setAttente] = useState<string | null>(null);
@@ -49,9 +53,9 @@ export default function Accueil() {
   };
 
   const liste = useMemo(() => {
-    const q = recherche.trim().toLowerCase();
+    const q = sansAccents(recherche.trim());
     const dansDossier = dossier ? docs.filter((d) => d.dossier === dossier) : docs;
-    const l = q ? dansDossier.filter((d) => d.nom.toLowerCase().includes(q)) : [...dansDossier];
+    const l = q ? dansDossier.filter((d) => sansAccents(d.nom).includes(q)) : [...dansDossier];
     if (tri === 'recent') l.sort((a, b) => b.cree - a.cree);
     else if (tri === 'ancien') l.sort((a, b) => a.cree - b.cree);
     else l.sort((a, b) => a.nom.localeCompare(b.nom, locale));
@@ -84,18 +88,20 @@ export default function Accueil() {
           <T v="titre" style={s.titre} numberOfLines={1} ajuster>{tr('Documents', 'Documents')}</T>
           {docs.length > 0 && <T style={s.compte}>{docs.length}</T>}
           <View style={{ flex: 1 }} />
-          {docs.length > 0 && (
-            <View style={s.boutonsTete}>
-              <Rond nom="download-outline" variante="plein" taille={20} style={s.rondTete} libelle={tr('Importer', 'Import')} onPress={() => setImporter(true)} />
-              <Rond nom="search" variante="plein" taille={20} style={s.rondTete} onPress={() => setChercher(true)} />
-              <Rond nom="swap-vertical" variante="plein" taille={20} style={s.rondTete} libelle={tr(`Trier : ${TRIS.find((x) => x.id === tri)!.libelle}`, `Sort: ${TRIS.find((x) => x.id === tri)!.libelle}`)} onPress={() => setChoixTri(true)} />
-            </View>
-          )}
+          <View style={s.boutonsTete}>
+            {docs.length > 0 && (
+              <>
+                <Rond nom="download-outline" variante="plein" taille={20} style={s.rondTete} libelle={tr('Importer', 'Import')} onPress={() => setImporter(true)} />
+                <Rond nom="search" variante="plein" taille={20} style={s.rondTete} libelle={tr('Rechercher', 'Search')} onPress={() => setChercher(true)} />
+              </>
+            )}
+            <Rond nom="ellipsis-vertical" variante="plein" taille={20} style={s.rondTete} libelle={tr('Plus d’options', 'More options')} onPress={() => setPlus(true)} />
+          </View>
         </View>
       )}
       {docs.length > 0 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.dossiers} style={{ marginHorizontal: -16 }} keyboardShouldPersistTaps="handled">
-          <Pressable onPress={() => setDossier(null)} style={[s.dossier, !dossier && s.dossierActif]}>
+          <Pressable onPress={() => setDossier(null)} style={[s.dossier, !dossier && s.dossierActif]} accessibilityRole="button" accessibilityState={{ selected: !dossier }}>
             <T style={[s.dossierTexte, !dossier && { color: c.fond }]}>{tr('Tous', 'All')}</T>
           </Pressable>
           {dossiers.map((d) => {
@@ -106,6 +112,10 @@ export default function Accueil() {
                 key={d.nom}
                 onPress={() => setDossier(actif ? null : d.nom)}
                 onLongPress={() => setModifier(d)}
+                accessibilityRole="button"
+                accessibilityLabel={tr(`Dossier ${d.nom}, ${n} document${n > 1 ? 's' : ''}`, `Folder ${d.nom}, ${n} document${n > 1 ? 's' : ''}`)}
+                accessibilityHint={tr('Appui long pour le modifier', 'Long press to edit')}
+                accessibilityState={{ selected: actif }}
                 style={[s.dossier, { borderColor: actif ? d.couleur : `${d.couleur}55` }, actif && { backgroundColor: d.couleur }]}
               >
                 <Ionicons name={d.icone as any} size={14} color={actif ? c.fond : d.couleur} />
@@ -130,6 +140,8 @@ export default function Accueil() {
           <View style={s.ligneTitre}>
             <Image source={require('../../assets/icon.png')} style={s.logo} />
             <T v="titre" style={s.titre}>{tr('Outils', 'Tools')}</T>
+            <View style={{ flex: 1 }} />
+            <Rond nom="settings-outline" variante="plein" libelle={tr('Réglages', 'Settings')} onPress={() => router.push('/reglages')} />
           </View>
           <T v="petit" style={{ marginBottom: 6 }}>{tr("Pour les PDF de votre téléphone. Texte et liens restent intacts, rien ne quitte l'appareil.", 'For the PDFs on your phone. Text and links stay intact, nothing leaves the device.')}</T>
           <View style={s.grilleOutils}>
@@ -166,15 +178,21 @@ export default function Accueil() {
               </View>
               <T v="sous" style={{ textAlign: 'center' }}>{tr('Votre premier scan', 'Your first scan')}</T>
               <T v="petit" style={{ textAlign: 'center', fontSize: 15, lineHeight: 22 }}>
-                {tr('Posez une feuille sur une surface sombre,\nPixelScan la détecte et la prend tout seul.', 'Place a page on a dark surface,\nPixelScan spots it and snaps it.')}
+                {tr('Posez une feuille sur une surface sombre,\nPixelScan la repère, il ne reste qu’à appuyer.', 'Place a page on a dark surface,\nPixelScan finds it, you just tap the shutter.')}
               </T>
+              <Bouton texte={tr('Importer des photos ou un PDF', 'Import photos or a PDF')} icone="download-outline" variante="secondaire" compact onPress={() => setImporter(true)} style={{ alignSelf: 'stretch', marginTop: 10 }} />
             </View>
           ) : (
             <T v="petit" style={{ textAlign: 'center', marginTop: 40 }}>{dossier && !recherche ? tr(`Le dossier « ${dossier} » est vide.\nRangez-y un document avec ⋯ → Ranger dans un dossier.`, `The folder “${dossier}” is empty.\nAdd a document with ⋯ → Move to folder.`) : tr('Aucun document ne correspond.', 'No matching documents.')}</T>
           )
         }
         renderItem={({ item }) => (
-          <Pressable onPress={() => ouvrirDoc(item.id)} style={({ pressed }) => [{ width: larg }, pressed && { opacity: 0.75, transform: [{ scale: 0.98 }] }]}>
+          <Pressable
+            onPress={() => ouvrirDoc(item.id)}
+            accessibilityRole="button"
+            accessibilityLabel={`${item.nom}, ${nbPages(item.pages.length)}, ${dateCourte(item.cree)}`}
+            style={({ pressed }) => [{ width: larg }, pressed && { opacity: 0.75, transform: [{ scale: 0.98 }] }]}
+          >
             <View style={[s.carte, { height: larg * 1.3 }]}>
               <Image source={fichier(item.pages[0]?.miniature ?? '')} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.id} transition={150} />
               {item.pages.length > 1 && (
@@ -183,7 +201,7 @@ export default function Accueil() {
                   <T style={s.badgeTexte}>{item.pages.length}</T>
                 </View>
               )}
-              <Rond nom="ellipsis-horizontal" taille={18} variante="verre" onPress={() => setMenu(item)} style={s.plus} />
+              <Rond nom="ellipsis-horizontal" taille={18} variante="verre" libelle={tr(`Options de ${item.nom}`, `Options for ${item.nom}`)} onPress={() => setMenu(item)} style={s.plus} />
             </View>
             <T style={s.nom} numberOfLines={1}>{item.nom}</T>
             <T v="petit">{dateCourte(item.cree)}</T>
@@ -203,6 +221,18 @@ export default function Accueil() {
         </Pressable>
         <Onglet icone="construct" texte={tr('Outils', 'Tools')} actif={onglet === 'outils'} onPress={() => setOnglet('outils')} />
       </LinearGradient>
+
+      <Feuille visible={plus} onFermer={() => setPlus(false)}>
+        {docs.length > 1 && (
+          <LigneMenu
+            icone="swap-vertical"
+            texte={tr('Trier', 'Sort')}
+            detail={{ recent: tr('Les plus récents', 'Newest first'), ancien: tr('Les plus anciens', 'Oldest first'), nom: tr('Nom (A → Z)', 'Name (A → Z)') }[tri]}
+            onPress={() => { setPlus(false); setTimeout(() => setChoixTri(true), 250); }}
+          />
+        )}
+        <LigneMenu icone="settings-outline" texte={tr('Réglages', 'Settings')} detail={tr('Verrouillage, prise automatique, langue', 'App lock, auto capture, language')} onPress={() => { setPlus(false); router.push('/reglages'); }} />
+      </Feuille>
 
       <Feuille visible={choixTri} onFermer={() => setChoixTri(false)} titre={tr('Trier par', 'Sort by')}>
         {TRIS.map((t) => (

@@ -2,6 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { Scanner } from '../../modules/scanner';
 import { RACINE } from './docs';
 import { enFrancais, locale, tr } from './i18n';
+import { sortieVolontaire } from './reglages';
 
 /** Un fichier choisi par l'utilisateur. */
 export type Entree = { uri: string; nom: string; taille: number };
@@ -29,6 +30,7 @@ export const sortie = (nom: string) => `${SORTIES}/${Date.now().toString(36)}/${
 
 /** Choisit un ou plusieurs PDF (sélecteur d'Android, sans permission de stockage). */
 export async function choisirPdf(plusieurs = false): Promise<Entree[]> {
+  sortieVolontaire();
   const r = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: false, multiple: plusieurs });
   if (r.canceled || !r.assets?.length) return [];
   return Promise.all(r.assets.map(async (a) => ({

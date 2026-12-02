@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Alert, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PadSignature } from '../components/PadSignature';
@@ -12,6 +12,7 @@ import { ajouterFavori, retirerFavori, useFavoris } from '../lib/favoris';
 import { cheminTrait, useSignature, type Signature } from '../lib/signature';
 import { c, f, r } from '../theme';
 import { locale, tr } from '../lib/i18n';
+import { signaler } from '../lib/erreurs';
 
 const POLICES = { sans: 'sans-serif', serif: 'serif', mono: 'monospace' } as const;
 const COULEURS = [{ id: '#101828', nom: tr('Noir', 'Black') }, { id: '#1D3FBF', nom: tr('Bleu', 'Blue') }];
@@ -35,6 +36,18 @@ export default function Annoter() {
   const [texte, setTexte] = useState<{ id?: string; initial: string } | null>(null);
   const [enCours, setEnCours] = useState(false);
   const modifiees = useRef(new Set<string>());
+  const sauve = useRef(false);
+  const navigation = useNavigation();
+
+  // quitter (croix ou retour du téléphone) avec des modifications non enregistrées : on demande d'abord
+  useEffect(() => navigation.addListener('beforeRemove', (e) => {
+    if (sauve.current || modifiees.current.size === 0) return;
+    e.preventDefault();
+    Alert.alert(tr('Abandonner les modifications ?', 'Discard your changes?'), tr('Les signatures et textes ajoutés ne seront pas gardés.', 'The signatures and text you added will not be kept.'), [
+      { text: tr('Continuer', 'Keep editing'), style: 'cancel' },
+      { text: tr('Abandonner', 'Discard'), style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
+    ]);
+  }), [navigation]);
   const [historique, setHistorique] = useState<Record<string, Annotation[]>[]>([]);
   const [garder, setGarder] = useState(false);
   const favoris = useFavoris();
@@ -130,7 +143,10 @@ export default function Annoter() {
       for (const p of doc.pages) {
         if (modifiees.current.has(p.id)) await annoterPage(doc.id, p, edits[p.id] ?? []);
       }
+      sauve.current = true;
       router.back();
+    } catch (e) {
+      signaler(e, tr("Les annotations n'ont pas pu être enregistrées", 'The annotations could not be saved'));
     } finally {
       setEnCours(false);
     }

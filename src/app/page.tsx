@@ -10,6 +10,8 @@ import { setBrouillon, type Brouillon } from '../lib/brouillon';
 import { dupliquerPage, extrairePage, fichier, nomLibre, nomPris, supprimerPage, tournerPage, useDoc } from '../lib/docs';
 import { c, f, r } from '../theme';
 import { tr } from '../lib/i18n';
+import { signaler } from '../lib/erreurs';
+import { ImageZoom } from '../components/ImageZoom';
 
 /** Une page d'un document : retoucher le recadrage, le rendu, la partager ou la supprimer. */
 export default function PageEcran() {
@@ -20,7 +22,7 @@ export default function PageEcran() {
   const [plus, setPlus] = useState(false);
   const [extraire, setExtraire] = useState(false);
   const [travail, setTravail] = useState(false);
-  const occupe = async (f: () => Promise<unknown>) => { setTravail(true); try { await f(); } finally { setTravail(false); } };
+  const occupe = async (f: () => Promise<unknown>) => { setTravail(true); try { await f(); } catch (e) { signaler(e); } finally { setTravail(false); } };
   const index = doc?.pages.findIndex((p) => p.id === pageId) ?? -1;
   const page = doc?.pages[index];
 
@@ -55,7 +57,7 @@ export default function PageEcran() {
     <View style={s.plein}>
       <Entete titre={`Page ${index + 1}`} sousTitre={doc.nom} onRetour={() => router.back()} />
       <View style={s.scene}>
-        <Image source={fichier(page.rendu)} style={{ flex: 1 }} contentFit="contain" transition={120} />
+        <ImageZoom source={page.rendu} cle={page.id} />
       </View>
       <View style={[s.barre, { marginBottom: ins.bottom + 16 }]}>
         <Outil icone="crop-outline" texte={tr('Recadrer', 'Crop')} onPress={() => retoucher('/recadrage')} />

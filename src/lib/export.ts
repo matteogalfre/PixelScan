@@ -1,6 +1,7 @@
 import { Scanner } from '../../modules/scanner';
 import type { Doc } from './docs';
 import { tr } from './i18n';
+import { sortieVolontaire } from './reglages';
 
 export type Format = 'pdf' | 'image';
 export type Qualite = 'petite' | 'moyenne' | 'normale' | 'max';
@@ -37,6 +38,7 @@ async function preparer(doc: Doc, format: Format, qualite: Qualite, pages?: stri
 
 export async function partager(doc: Doc, format: Format, qualite: Qualite, pages?: string[]) {
   const fichiers = await preparer(doc, format, qualite, pages);
+  sortieVolontaire();
   Scanner.partager(fichiers, format === 'pdf' ? 'application/pdf' : 'image/jpeg', doc.nom);
 }
 
@@ -49,5 +51,8 @@ export async function enregistrer(doc: Doc, format: Format, qualite: Qualite, pa
     dernier = await Scanner.enregistrer(f, nom, format === 'pdf' ? 'application/pdf' : 'image/jpeg');
   }
   await Promise.all(fichiers.map((f) => Scanner.supprimer(f)));
-  return fichiers.length > 1 ? tr(`${fichiers.length} images dans Téléchargements/PixelScan`, `${fichiers.length} images in Downloads/PixelScan`) : dernier;
+  // le module rend « PixelScan/<nom final> » (Android peut ajouter « (1) » si le nom existe déjà)
+  return fichiers.length > 1
+    ? tr(`${fichiers.length} images dans Téléchargements/PixelScan`, `${fichiers.length} images in Downloads/PixelScan`)
+    : `${tr('Téléchargements', 'Downloads')}/${dernier}`;
 }

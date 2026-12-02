@@ -11,8 +11,9 @@ const abonnes = new Set<() => void>();
 
 async function charger() {
   if (liste === undefined) {
-    const t = await Scanner.lireTexte(FICHIER);
-    liste = t ? (JSON.parse(t) as string[]) : (enFrancais ? ['Lu et approuvé', 'Bon pour accord'] : ['Read and approved', 'Approved']);
+    const t = await Scanner.lireTexte(FICHIER).catch(() => null);
+    const defaut = enFrancais ? ['Lu et approuvé', 'Bon pour accord'] : ['Read and approved', 'Approved'];
+    try { liste = t ? (JSON.parse(t) as string[]) : defaut; } catch { liste = defaut; }
     abonnes.forEach((f) => f());
   }
 }

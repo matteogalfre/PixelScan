@@ -35,7 +35,11 @@ object Systeme {
     ctx.startActivity(choix)
   }
 
-  /** Copie un fichier dans Téléchargements/PixelScan (sans permission sur Android 10+). */
+  /**
+   * Copie un fichier dans Téléchargements/PixelScan (sans permission sur Android 10+).
+   * Rend « PixelScan/<nom final> » : Android peut renommer (« doc (1).pdf ») si le nom est
+   * pris ; l'interface ajoute « Téléchargements » ou « Downloads » selon la langue.
+   */
   fun enregistrer(ctx: Context, chemin: String, nom: String, mime: String): String {
     val valeurs = ContentValues().apply {
       put(MediaStore.Downloads.DISPLAY_NAME, nom)
@@ -44,12 +48,28 @@ object Systeme {
       put(MediaStore.Downloads.IS_PENDING, 1)
     }
     val res = ctx.contentResolver
-    val uri = res.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, valeurs)
-      ?: throw IllegalStateException("enregistrement impossible")
-    res.openOutputStream(uri).use { out -> File(chemin).inputStream().use { it.copyTo(out!!) } }
-    valeurs.clear()
-    valeurs.put(MediaStore.Downloads.IS_PENDING, 0)
-    res.update(uri, valeurs, null, null)
-    return "Téléchargements/PixelScan/$nom"
+    val uri = try {
+      res.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, valeurs)
+    } catch (e: Exception) {
+      throw ErreurScanner(Erreurs.ENREGISTREMENT, Erreurs.detail(e), e)
+    } ?: throw ErreurScanner(Erreurs.ENREGISTREMENT, "MediaStore insert returned null")
+    try {
+      val sortie = res.openOutputStream(uri) ?: throw java.io.IOException("cannot open output stream")
+      sortie.use { out -> File(chemin).inputStream().use { it.copyTo(out) } }
+      valeurs.clear()
+      valeurs.put(MediaStore.Downloads.IS_PENDING, 0)
+      res.update(uri, valeurs, null, null)
+    } catch (e: Throwable) {
+      // pas de fichier à moitié écrit dans Téléchargements
+      runCatching { res.delete(uri, null, null) }
+      throw if (e is OutOfMemoryError) Erreurs.coder(e) else ErreurScanner(Erreurs.ENREGISTREMENT, Erreurs.detail(e), e)
+    }
+    // nom réellement retenu par Android, une fois le fichier publié
+    val final = try {
+      res.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0) else null
+      }
+    } catch (_: Exception) { null }
+    return "PixelScan/${final?.takeIf { it.isNotBlank() } ?: nom}"
   }
 }

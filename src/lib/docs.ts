@@ -45,6 +45,8 @@ export type Doc = { id: string; nom: string; cree: number; modifie: number; page
 
 export const RACINE = Scanner.dossier();
 const INDEX = `${RACINE}/index.json`;
+/** Copie de secours de l'index, écrite juste avant lui : l'un des deux est toujours entier. */
+const SECOURS = `${RACINE}/index.json.bak`;
 
 export const fichier = (chemin: string) => (chemin.startsWith('file://') ? chemin : `file://${chemin}`);
 export const nouvelId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -56,10 +58,27 @@ let charge = false;
 const abonnes = new Set<() => void>();
 const notifier = () => abonnes.forEach((f) => f());
 
+const lireIndex = async (chemin: string): Promise<Doc[] | null> => {
+  const t = await Scanner.lireTexte(chemin).catch(() => null);
+  if (!t) return null;
+  try {
+    const v = JSON.parse(t);
+    return Array.isArray(v) ? (v as Doc[]) : null;
+  } catch {
+    return null;
+  }
+};
+
 export async function chargerDocs() {
   if (charge) return;
-  const t = await Scanner.lireTexte(INDEX);
-  docs = t ? (JSON.parse(t) as Doc[]) : [];
+  let lus = await lireIndex(INDEX);
+  if (!lus && (await Scanner.lireTexte(INDEX).catch(() => null))) {
+    // index abîmé (coupure pendant l'écriture…) : on le met de côté et on repart de la copie de secours
+    await Scanner.copier(INDEX, `${RACINE}/index.abime_${Date.now().toString(36)}.json`).catch(() => {});
+    lus = await lireIndex(SECOURS);
+    if (lus) await Scanner.ecrireTexte(INDEX, JSON.stringify(lus));
+  }
+  docs = (lus ?? []).filter((d) => d && typeof d.id === 'string' && Array.isArray(d.pages));
   charge = true;
   // documents créés avant la règle « un nom par document » : le plus ancien garde son nom
   const vus = new Set<string>();
@@ -71,14 +90,16 @@ export async function chargerDocs() {
     if (nom !== d.nom) renomme = true;
     return nom === d.nom ? d : { ...d, nom };
   });
-  if (renomme) await Scanner.ecrireTexte(INDEX, JSON.stringify(docs));
+  if (renomme) await sauver(docs);
   notifier();
 }
 
 async function sauver(nouveaux: Doc[]) {
   docs = nouveaux;
   notifier();
-  await Scanner.ecrireTexte(INDEX, JSON.stringify(docs));
+  const json = JSON.stringify(docs);
+  await Scanner.ecrireTexte(SECOURS, json);
+  await Scanner.ecrireTexte(INDEX, json);
 }
 
 export function useDocs(): Doc[] {
@@ -312,10 +333,14 @@ const FICHIER_DOSSIERS = `${RACINE}/dossiers.json`;
 let metas: Dossier[] = [];
 Scanner.lireTexte(FICHIER_DOSSIERS).then((t) => {
   if (!t) return;
-  // ancien format : une simple liste de noms
-  metas = (JSON.parse(t) as (string | Dossier)[]).map((x) => (typeof x === 'string' ? { nom: x, ...DOSSIER_DEFAUT } : x));
-  notifier();
-});
+  try {
+    // ancien format : une simple liste de noms
+    metas = (JSON.parse(t) as (string | Dossier)[]).map((x) => (typeof x === 'string' ? { nom: x, ...DOSSIER_DEFAUT } : x));
+    notifier();
+  } catch {
+    // fichier abîmé : les dossiers portés par les documents restent visibles
+  }
+}, () => {});
 const sauverMetas = () => Scanner.ecrireTexte(FICHIER_DOSSIERS, JSON.stringify(metas));
 
 /** Dossiers connus : ceux décrits (même vides) et ceux portés par des documents. Triés par nom. */

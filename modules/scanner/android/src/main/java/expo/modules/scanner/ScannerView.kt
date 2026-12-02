@@ -30,8 +30,10 @@ import org.opencv.imgproc.Imgproc
 import org.opencv.core.Size as CvSize
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -43,17 +45,21 @@ class ScannerView(context: Context, appContext: AppContext) : ExpoView(context, 
 
   private val conteneur = FrameLayout(context)
   private val apercu = PreviewView(context).apply {
+    // La vue a exactement le format de la photo (3:4, réglé côté viseur) : remplir ne rogne rien
+    // et ne laisse aucune bande noire.
     scaleType = PreviewView.ScaleType.FILL_CENTER
     implementationMode = PreviewView.ImplementationMode.COMPATIBLE
   }
   private val cadre = Cadre(context)
 
-  private val analyse: ExecutorService = Executors.newSingleThreadExecutor()
+  // Fil d'analyse : arrêté quand la vue est détachée, recréé si elle est rattachée.
+  private var analyse: ExecutorService = Executors.newSingleThreadExecutor()
+  private var analyseur: ImageAnalysis? = null
   private var fournisseur: ProcessCameraProvider? = null
   private var camera: Camera? = null
   private var prise: ImageCapture? = null
 
-  var autoCapture = true
+  var autoCapture = false
   private var torche = false
 
   // État de la détection (fil d'analyse)
@@ -76,13 +82,32 @@ class ScannerView(context: Context, appContext: AppContext) : ExpoView(context, 
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
+    if (analyse.isShutdown) {
+      analyse = Executors.newSingleThreadExecutor()
+      enPrise = false // une prise interrompue par le détachement ne doit pas bloquer les suivantes
+    }
     demarrer()
   }
 
   override fun onDetachedFromWindow() {
     super.onDetachedFromWindow()
     fournisseur?.unbindAll()
+    analyseur?.clearAnalyzer()
+    analyseur = null
     camera = null
+    analyse.shutdown() // les tâches déjà reçues finissent, le fil s'arrête ensuite
+  }
+
+  /**
+   * Résultat d'une prise : sur le fil d'analyse, ou sur un fil à part s'il vient d'être arrêté
+   * (vue détachée pendant la prise) plutôt que de faire échouer CameraX.
+   */
+  private val executeurPrise = Executor { r ->
+    try {
+      analyse.execute(r)
+    } catch (_: RejectedExecutionException) {
+      Thread(r, "pixelscan-prise").start()
+    }
   }
 
   fun setTorch(on: Boolean) {
@@ -91,18 +116,22 @@ class ScannerView(context: Context, appContext: AppContext) : ExpoView(context, 
   }
 
   private fun demarrer() {
-    Segmenteur.init(context)
+    // modèle chargé à la première ouverture du viseur, sans bloquer le fil principal
+    Segmenteur.prechauffer(context)
     val proprio = appContext.currentActivity as? LifecycleOwner ?: return
     val futur = ProcessCameraProvider.getInstance(context)
     futur.addListener({
       val pcp = futur.get()
       fournisseur = pcp
+      // vue détachée entre-temps : ne pas rallumer la caméra sur un fil d'analyse arrêté
+      val fil = analyse
+      if (!isAttachedToWindow || fil.isShutdown) return@addListener
       val format43 = AspectRatioStrategy(androidx.camera.core.AspectRatio.RATIO_4_3, AspectRatioStrategy.FALLBACK_RULE_AUTO)
       val preview = Preview.Builder()
         .setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(format43).build())
         .build()
         .also { it.surfaceProvider = apercu.surfaceProvider }
-      val analyseur = ImageAnalysis.Builder()
+      val ia = ImageAnalysis.Builder()
         .setResolutionSelector(
           ResolutionSelector.Builder()
             .setAspectRatioStrategy(format43)
@@ -112,12 +141,15 @@ class ScannerView(context: Context, appContext: AppContext) : ExpoView(context, 
         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
         .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
         .build()
-        .also { it.setAnalyzer(analyse, ::analyser) }
+        .also { it.setAnalyzer(fil, ::analyser) }
+      analyseur = ia
+      // ~12 Mpx (4000×3000, en repères du capteur) ou la taille 4:3 juste en dessous : assez pour un
+      // document, sans manque de mémoire sur les capteurs de 50 à 200 Mpx.
       val capture = ImageCapture.Builder()
         .setResolutionSelector(
           ResolutionSelector.Builder()
             .setAspectRatioStrategy(format43)
-            .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+            .setResolutionStrategy(ResolutionStrategy(Size(4000, 3000), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
             .build()
         )
         .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
@@ -125,7 +157,7 @@ class ScannerView(context: Context, appContext: AppContext) : ExpoView(context, 
       prise = capture
       try {
         pcp.unbindAll()
-        camera = pcp.bindToLifecycle(proprio, CameraSelector.DEFAULT_BACK_CAMERA, preview, analyseur, capture)
+        camera = pcp.bindToLifecycle(proprio, CameraSelector.DEFAULT_BACK_CAMERA, preview, ia, capture)
         camera?.cameraControl?.enableTorch(torche)
       } catch (e: Exception) {
         onDetection(mapOf("found" to false, "stable" to false, "error" to (e.message ?: "camera")))
@@ -142,6 +174,7 @@ class ScannerView(context: Context, appContext: AppContext) : ExpoView(context, 
   private fun analyser(image: ImageProxy) {
     val debut = SystemClock.elapsedRealtime()
     try {
+      Detecteur.init() // OpenCV, chargé ici au premier besoin (hors du fil principal)
       val plan = image.planes[0]
       val w = image.width
       val h = image.height
@@ -256,7 +289,7 @@ class ScannerView(context: Context, appContext: AppContext) : ExpoView(context, 
     dernierePrise = SystemClock.elapsedRealtime()
     val coinsDirect = coins?.copyOf()
     onDetection(mapOf("found" to (coinsDirect != null), "stable" to true, "capturing" to true))
-    ic.takePicture(analyse, object : ImageCapture.OnImageCapturedCallback() {
+    ic.takePicture(executeurPrise, object : ImageCapture.OnImageCapturedCallback() {
       override fun onCaptureSuccess(image: ImageProxy) {
         try {
           val rot = image.imageInfo.rotationDegrees

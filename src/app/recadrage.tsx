@@ -11,6 +11,7 @@ import { COINS_PLEINS, setBrouillon, tournerCoins, useBrouillon } from '../lib/b
 import { fichier } from '../lib/docs';
 import { CACHE } from '../lib/scan';
 import { c, f, r } from '../theme';
+import { signaler } from '../lib/erreurs';
 import { tr } from '../lib/i18n';
 
 const MARGE = 26; // pour que les poignées au bord restent attrapables
@@ -111,6 +112,8 @@ export default function Recadrage() {
           coins: tournerCoins(coins, sens), detectes: p.detectes ? tournerCoins(p.detectes, sens) : null,
         } : p)),
       }));
+    } catch (e) {
+      signaler(e);
     } finally {
       setOccupe(false);
     }

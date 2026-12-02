@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Animated, BackHandler, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Animated, BackHandler, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Scanner, ScannerView, type Detection, type Prise, type ScannerViewRef } from '../../modules/scanner';
 import { Bouton, Rond, T } from '../components/ui';
@@ -12,14 +12,16 @@ import { fichier, nouvelId } from '../lib/docs';
 import { CACHE, depuisGalerie } from '../lib/scan';
 import { c, f } from '../theme';
 import { pl, tr } from '../lib/i18n';
+import { reglages } from '../lib/reglages';
 
 export default function Viseur() {
   const ins = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const ref = useRef<ScannerViewRef>(null);
   const b = useBrouillon();
   const [autorise, setAutorise] = useState<boolean | null>(null);
   const [torche, setTorche] = useState(false);
-  const [auto, setAuto] = useState(true);
+  const [auto, setAuto] = useState(() => reglages().captureAuto);
   const [det, setDet] = useState<Detection>({ found: false, stable: false });
   const flash = useRef(new Animated.Value(0)).current;
   const saut = useRef(new Animated.Value(1)).current;
@@ -78,6 +80,14 @@ export default function Viseur() {
 
   const derniere = b.pages[b.pages.length - 1];
 
+  // Aperçu exactement au format de la photo (3:4) sur toute la largeur : ni rognage ni bandes noires.
+  // Les commandes vont au-dessus et en dessous ; si l'écran est trop court, le panneau du bas
+  // repasse par-dessus l'aperçu avec un dégradé.
+  const hautHauteur = ins.top + 8 + 44 + 12;
+  const camHauteur = width * 4 / 3;
+  const place = height - hautHauteur - camHauteur;
+  const basSurApercu = place < ins.bottom + 190;
+
   if (autorise === false) {
     return (
       <View style={[s.plein, s.centre, { padding: 30 }]}>
@@ -91,19 +101,7 @@ export default function Viseur() {
 
   return (
     <View style={s.plein}>
-      {autorise && (
-        <ScannerView
-          ref={ref}
-          style={StyleSheet.absoluteFill}
-          torch={torche}
-          autoCapture={auto}
-          onDetection={(e) => setDet(e.nativeEvent)}
-          onCapture={(e) => surPrise(e.nativeEvent)}
-        />
-      )}
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#fff', opacity: flash }]} />
-
-      <LinearGradient colors={['rgba(0,0,0,0.55)', 'rgba(0,0,0,0)']} style={[s.haut, { paddingTop: ins.top + 8 }]}>
+      <View style={[s.haut, { paddingTop: ins.top + 8, height: hautHauteur }]}>
         <Rond nom="close" variante="verre" onPress={quitter} />
         <View style={[s.consigne, bon && { backgroundColor: 'rgba(124,243,208,0.18)', borderColor: 'rgba(124,243,208,0.5)' }]}>
           <View style={[s.point, { backgroundColor: bon ? c.menthe : c.doux }]} />
@@ -116,9 +114,26 @@ export default function Viseur() {
           </Pressable>
           <Rond nom={torche ? 'bulb' : 'bulb-outline'} variante="verre" onPress={() => setTorche((t) => !t)} couleur={torche ? c.menthe : c.texte} />
         </View>
-      </LinearGradient>
+      </View>
 
-      <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.7)']} style={[s.bas, { paddingBottom: ins.bottom + 22 }]}>
+      <View style={[s.camera, { height: camHauteur }]}>
+        {autorise && (
+          <ScannerView
+            ref={ref}
+            style={StyleSheet.absoluteFill}
+            torch={torche}
+            autoCapture={auto}
+            onDetection={(e) => setDet(e.nativeEvent)}
+            onCapture={(e) => surPrise(e.nativeEvent)}
+          />
+        )}
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#fff', opacity: flash }]} />
+      </View>
+
+      <LinearGradient
+        colors={basSurApercu ? ['rgba(11,12,16,0)', c.fond] : [c.fond, c.fond]}
+        style={[s.bas, basSurApercu ? s.basSurApercu : { flex: 1 }, { paddingBottom: ins.bottom + 16 }]}
+      >
         <View style={s.modes}>
           {([['doc', tr('Document', 'Document')], ['carte', tr("Carte d'identité", 'ID card')]] as const).map(([m, libelle]) => {
             const actif = (m === 'carte') === carte;
@@ -153,7 +168,7 @@ export default function Viseur() {
                   <Image source={fichier(derniere.source)} style={s.vignette} contentFit="cover" />
                   <View style={s.compteur}><T style={s.compteurTexte}>{b.pages.length}</T></View>
                 </Animated.View>
-                <View style={s.suivant}><T style={s.suivantTexte}>Suivant</T><Ionicons name="arrow-forward" size={14} color={c.fond} /></View>
+                <View style={s.suivant}><T style={s.suivantTexte}>{tr('Suivant', 'Next')}</T><Ionicons name="arrow-forward" size={14} color={c.fond} /></View>
               </Pressable>
             ) : null}
           </View>
@@ -164,16 +179,18 @@ export default function Viseur() {
 }
 
 const s = StyleSheet.create({
-  plein: { flex: 1, backgroundColor: '#000' },
+  plein: { flex: 1, backgroundColor: c.fond },
   centre: { alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: c.fond },
-  haut: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 30 },
+  haut: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, backgroundColor: c.fond },
+  camera: { width: '100%', backgroundColor: '#000', overflow: 'hidden', borderRadius: 18 },
   consigne: {
     flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, height: 40, borderRadius: 20,
     backgroundColor: 'rgba(20,22,28,0.6)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
   },
   point: { width: 8, height: 8, borderRadius: 4 },
   consigneTexte: { fontFamily: f.demi, fontSize: 14.5 },
-  bas: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 60, gap: 22 },
+  bas: { justifyContent: 'center', paddingTop: 16, gap: 22 },
+  basSurApercu: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 60 },
   modes: { flexDirection: 'row', alignSelf: 'center', backgroundColor: 'rgba(20,22,28,0.6)', borderRadius: 20, padding: 3 },
   mode: { paddingHorizontal: 18, height: 34, borderRadius: 17, justifyContent: 'center' },
   modeActif: { backgroundColor: c.texte },

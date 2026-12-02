@@ -4,6 +4,7 @@ import type { Doc } from '../lib/docs';
 import { enregistrer, partager, QUALITES, type Format, type Qualite } from '../lib/export';
 import { Bouton, Feuille, Segment, T } from './ui';
 import { tr } from '../lib/i18n';
+import { signaler } from '../lib/erreurs';
 
 const AIDE: Record<Qualite, string> = {
   petite: tr('Le plus léger, pour un mail ou une messagerie.', 'Smallest, for email or messaging.'),
@@ -32,7 +33,7 @@ export function Export({ doc, action, onFermer, pages }: {
       }
       onFermer();
     } catch (e) {
-      ToastAndroid.show(tr(`Échec : ${(e as Error).message}`, `Failed: ${(e as Error).message}`), ToastAndroid.LONG);
+      signaler(e, action === 'partager' ? tr('Le partage a échoué', 'Sharing failed') : tr('Enregistrement impossible', 'Could not save'));
     } finally {
       setOccupe(false);
     }
