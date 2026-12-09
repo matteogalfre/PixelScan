@@ -301,9 +301,8 @@ class ScannerView(context: Context, appContext: AppContext) : ExpoView(context, 
             bmp.recycle(); bmp = r
           }
           // Détection refaite sur la photo nette ; à défaut, les coins du direct.
-          val petite = reduire(bmp, 1000)
-          val c = Detecteur.detecter(petite) ?: coinsDirect
-          if (petite !== bmp) petite.recycle()
+          // (cadre cherché à 1000 px puis recalé à 2400 px, voir Detecteur.detecterPrecis)
+          val c = Detecteur.detecterPrecis(bmp, coinsDirect)
           val dossier = File(context.cacheDir, "prises").apply { mkdirs() }
           val f = File(dossier, "p_${System.currentTimeMillis()}.jpg")
           FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
@@ -333,9 +332,4 @@ class ScannerView(context: Context, appContext: AppContext) : ExpoView(context, 
     })
   }
 
-  private fun reduire(b: Bitmap, cote: Int): Bitmap {
-    val s = cote.toFloat() / max(b.width, b.height)
-    if (s >= 1f) return b
-    return Bitmap.createScaledBitmap(b, (b.width * s).toInt(), (b.height * s).toInt(), true)
-  }
 }

@@ -144,7 +144,7 @@ object Segmenteur {
   fun detecter(rgb: Mat, gris: Mat): FloatArray? {
     val p = carte(rgb) ?: return null
     try {
-      val quad = meilleurQuad(p) ?: return null
+      val quad = meilleurQuad(p, rgb.cols().toDouble(), rgb.rows().toDouble()) ?: return null
       val coins = FloatArray(8) { if (it % 2 == 0) (quad[it / 2].x / p.cols()).toFloat() else (quad[it / 2].y / p.rows()).toFloat() }
       return Detecteur.recaler(gris, coins)
     } finally {
@@ -152,8 +152,12 @@ object Segmenteur {
     }
   }
 
-  /** Essaie plusieurs seuils et garde le quadrilatère qui épouse le mieux la carte. */
-  private fun meilleurQuad(proba: Mat): Array<Point>? {
+  /**
+   * Essaie plusieurs seuils et garde le quadrilatère qui épouse le mieux la carte ; à accord
+   * presque égal, celui qui a les proportions d'une A4 (iw × ih : taille de l'image analysée,
+   * la carte du modèle étant carrée).
+   */
+  private fun meilleurQuad(proba: Mat, iw: Double, ih: Double): Array<Point>? {
     val octets = Mat()
     proba.convertTo(octets, CvType.CV_8U, 255.0)
     Imgproc.GaussianBlur(octets, octets, Size(3.0, 3.0), 0.0)
@@ -161,6 +165,8 @@ object Segmenteur {
     val noyau = Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, Size(5.0, 5.0))
     var meilleur: Array<Point>? = null
     var score = 0.0
+    var accordRetenu = 0.0
+    val sx = iw / proba.cols(); val sy = ih / proba.rows()
     for (seuil in doubleArrayOf(0.5, 0.7, 0.85, 0.95)) {
       val bin = Mat()
       Imgproc.threshold(octets, bin, seuil * 255, 255.0, Imgproc.THRESH_BINARY)
@@ -169,12 +175,13 @@ object Segmenteur {
       val q = quadDuMasque(bin, aire * 0.05)
       bin.release()
       if (q != null) {
-        val sc = accord(q, proba)
-        if (sc > score) { score = sc; meilleur = q }
+        val a = accord(q, proba)
+        val sc = a * (if (Format.estA4(Format.proportions(Detecteur.aPlat(q, sx, sy), iw, ih))) 1.06 else 1.0)
+        if (sc > score) { score = sc; meilleur = q; accordRetenu = a }
       }
     }
     octets.release(); noyau.release()
-    return if (score > 0.6) meilleur else null
+    return if (accordRetenu > 0.6) meilleur else null
   }
 
   private fun quadDuMasque(bin: Mat, aireMin: Double): Array<Point>? {

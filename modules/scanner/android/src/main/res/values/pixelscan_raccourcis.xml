@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="pixelscan_raccourci_scan">Scan</string>
+  <string name="pixelscan_raccourci_carte">ID card</string>
+  <string name="pixelscan_tuile">Scan</string>
+</resources>

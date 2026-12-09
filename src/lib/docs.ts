@@ -26,10 +26,12 @@ export type Page = {
  */
 export type Annotation = {
   id: string;
-  type: 'signature' | 'texte';
+  type: 'signature' | 'texte' | 'masque';
   x: number;
   y: number;
   largeur?: number;
+  /** Hauteur du cache (caviardage), normalisée par la hauteur de la page. */
+  hauteur?: number;
   taille?: number;
   texte?: string;
   couleur: string;
@@ -41,7 +43,14 @@ export type Annotation = {
   signature?: Signature;
 };
 
-export type Doc = { id: string; nom: string; cree: number; modifie: number; pages: Page[]; dossier?: string };
+export type Doc = {
+  id: string; nom: string; cree: number; modifie: number; pages: Page[]; dossier?: string;
+  /** Mis à la corbeille à cette date (ms) : caché partout, effacé pour de bon après 30 jours. */
+  supprime?: number;
+};
+
+/** Durée de vie d'un document dans la corbeille. */
+export const DUREE_CORBEILLE = 30 * 24 * 3600 * 1000;
 
 export const RACINE = Scanner.dossier();
 const INDEX = `${RACINE}/index.json`;
@@ -53,10 +62,17 @@ export const nouvelId = () => `${Date.now().toString(36)}${Math.random().toStrin
 
 // ---------- magasin en mémoire, synchronisé avec index.json ----------
 
+/** Tous les documents, corbeille comprise ; `visibles` et `jetes` en sont des vues stables pour React. */
 let docs: Doc[] = [];
+let visibles: Doc[] = [];
+let jetes: Doc[] = [];
 let charge = false;
 const abonnes = new Set<() => void>();
-const notifier = () => abonnes.forEach((f) => f());
+const notifier = () => {
+  visibles = docs.filter((d) => !d.supprime);
+  jetes = docs.filter((d) => d.supprime).sort((a, b) => b.supprime! - a.supprime!);
+  abonnes.forEach((f) => f());
+};
 
 const lireIndex = async (chemin: string): Promise<Doc[] | null> => {
   const t = await Scanner.lireTexte(chemin).catch(() => null);
@@ -80,10 +96,18 @@ export async function chargerDocs() {
   }
   docs = (lus ?? []).filter((d) => d && typeof d.id === 'string' && Array.isArray(d.pages));
   charge = true;
+  // corbeille : ce qui y est depuis plus de 30 jours part pour de bon
+  const perimes = docs.filter((d) => d.supprime && Date.now() - d.supprime > DUREE_CORBEILLE);
+  if (perimes.length) {
+    docs = docs.filter((d) => !perimes.includes(d));
+    await sauver(docs);
+    for (const d of perimes) await Scanner.supprimer(`${RACINE}/${d.id}`).catch(() => false);
+  }
   // documents créés avant la règle « un nom par document » : le plus ancien garde son nom
   const vus = new Set<string>();
   let renomme = false;
   docs = [...docs].sort((a, b) => a.cree - b.cree).map((d) => {
+    if (d.supprime) return d;
     let nom = d.nom.trim() || 'Document';
     for (let n = 2; vus.has(nom.toLocaleLowerCase('fr')); n++) nom = `${d.nom.trim() || 'Document'} (${n})`;
     vus.add(nom.toLocaleLowerCase('fr'));
@@ -102,12 +126,20 @@ async function sauver(nouveaux: Doc[]) {
   await Scanner.ecrireTexte(INDEX, json);
 }
 
+const abonner = (f: () => void) => { abonnes.add(f); return () => { abonnes.delete(f); }; };
+
+/** Documents affichés (hors corbeille). */
 export function useDocs(): Doc[] {
-  return useSyncExternalStore(
-    (f) => { abonnes.add(f); return () => abonnes.delete(f); },
-    () => docs,
-  );
+  return useSyncExternalStore(abonner, () => visibles);
 }
+
+/** Documents dans la corbeille, les derniers jetés d'abord. */
+export function useCorbeille(): Doc[] {
+  return useSyncExternalStore(abonner, () => jetes);
+}
+
+/** Tous les documents, corbeille comprise (sauvegarde). */
+export const tousLesDocs = () => docs;
 
 export function useDoc(id: string | undefined): Doc | undefined {
   const tous = useDocs();
@@ -190,7 +222,7 @@ const cle = (nom: string) => nom.trim().toLocaleLowerCase('fr');
 
 /** Un autre document porte-t-il déjà ce nom (sans tenir compte des majuscules) ? */
 export function nomPris(nom: string, saufId?: string) {
-  return docs.some((d) => d.id !== saufId && cle(d.nom) === cle(nom));
+  return docs.some((d) => d.id !== saufId && !d.supprime && cle(d.nom) === cle(nom));
 }
 
 /** Le nom tel quel s'il est libre, sinon « nom (2) », « nom (3) »… */
@@ -221,16 +253,42 @@ async function supprimerFichiersPage(p: Page) {
   await Promise.all([p.rendu, p.miniature, p.source].map((f) => Scanner.supprimer(f).catch(() => false)));
 }
 
+/** Efface un document pour de bon (fichiers compris). */
 export async function supprimerDoc(id: string) {
   await sauver(docs.filter((d) => d.id !== id));
   await Scanner.supprimer(`${RACINE}/${id}`);
+}
+
+/** Met des documents à la corbeille : ils disparaissent de l'app mais restent 30 jours. */
+export async function jeter(ids: string[]) {
+  const t = Date.now();
+  await sauver(docs.map((d) => (ids.includes(d.id) ? { ...d, supprime: t } : d)));
+}
+
+/** Sort des documents de la corbeille (un nom repris entre-temps devient « nom (2) »). */
+export async function restaurer(ids: string[]) {
+  for (const id of ids) {
+    const d = docs.find((x) => x.id === id);
+    if (!d?.supprime) continue;
+    const { supprime: _, ...remis } = d;
+    // nomLibre regarde `docs` : chaque document remis compte pour les suivants
+    docs = docs.map((x) => (x.id === id ? { ...remis, nom: nomLibre(remis.nom, id) } : x));
+  }
+  await sauver(docs);
+}
+
+/** Vide la corbeille (ou efface pour de bon les documents donnés). */
+export async function viderCorbeille(ids?: string[]) {
+  const cibles = docs.filter((d) => d.supprime && (!ids || ids.includes(d.id)));
+  await sauver(docs.filter((d) => !cibles.includes(d)));
+  for (const d of cibles) await Scanner.supprimer(`${RACINE}/${d.id}`).catch(() => false);
 }
 
 export async function supprimerPage(docId: string, pageId: string) {
   const d = getDoc(docId);
   const p = d?.pages.find((x) => x.id === pageId);
   if (!d || !p) return;
-  if (d.pages.length === 1) { await supprimerDoc(docId); return; }
+  if (d.pages.length === 1) { await jeter([docId]); return; }
   await majDoc(docId, (x) => ({ ...x, pages: x.pages.filter((y) => y.id !== pageId) }));
   await Scanner.supprimer(p.rendu);
   await Scanner.supprimer(p.miniature);
@@ -367,4 +425,43 @@ export async function modifierDossier(ancien: string, nouveau: Dossier | undefin
   if (nouveau) metas.push(nouveau);
   await sauverMetas();
   await sauver(docs.map((d) => (d.dossier === ancien ? { ...d, dossier: nouveau?.nom } : d)));
+}
+
+// ---------- restauration d'une sauvegarde ----------
+
+/**
+ * Ajoute les documents d'une sauvegarde déballée dans `temp` (leurs dossiers y sont rangés par id).
+ * Un document déjà présent (même id) est laissé tel quel. `chemin` remet les chemins des pages
+ * dans le dossier de cette installation.
+ */
+export async function ajouterRestaures(importes: Doc[], dossiersImportes: Dossier[], temp: string, chemin: (p: string) => string) {
+  const presents = new Set(docs.map((d) => d.id));
+  let ajoutes = 0, deja = 0, abimes = 0;
+  const nouveaux: Doc[] = [];
+  for (const d of importes) {
+    if (!d || typeof d.id !== 'string' || !Array.isArray(d.pages)) { abimes++; continue; }
+    if (presents.has(d.id)) { deja++; continue; }
+    try {
+      await Scanner.deplacer(`${temp}/${d.id}`, `${RACINE}/${d.id}`);
+    } catch {
+      abimes++;
+      continue;
+    }
+    const pages = d.pages.map((p) => ({ ...p, source: chemin(p.source), rendu: chemin(p.rendu), miniature: chemin(p.miniature) }));
+    nouveaux.push({ ...d, pages });
+    presents.add(d.id);
+    if (!d.supprime) ajoutes++;
+  }
+  // un nom déjà pris ici devient « nom (2) »
+  for (const d of nouveaux) {
+    docs = [{ ...d, nom: d.supprime ? d.nom : nomLibre(d.nom, d.id) }, ...docs];
+  }
+  const connus = new Set(metas.map((m) => m.nom));
+  const enPlus = dossiersImportes.filter((m) => m && typeof m.nom === 'string' && !connus.has(m.nom));
+  if (enPlus.length) {
+    metas = [...metas, ...enPlus];
+    await sauverMetas();
+  }
+  await sauver(docs);
+  return { ajoutes, deja, abimes };
 }

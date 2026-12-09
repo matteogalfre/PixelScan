@@ -118,8 +118,13 @@ object OutilsPdf {
   }
 
   /** Recompresse les images du PDF (le texte n'est pas touché). niveau : 0 légère, 1 moyenne, 2 forte. */
-  fun compresser(ctx: Context, uri: String, niveau: Int, dest: String): Long = traiter {
+  fun compresser(ctx: Context, uri: String, niveau: Int, dest: String): Long {
     val (cote, qualite) = when (niveau) { 0 -> 2200 to 0.8f; 1 -> 1600 to 0.65f; else -> 1100 to 0.5f }
+    return reduire(ctx, uri, cote, qualite, dest)
+  }
+
+  /** Recompresse les images du PDF à `cote` px au plus, en JPEG de qualité `qualite` (0..1). */
+  fun reduire(ctx: Context, uri: String, cote: Int, qualite: Float, dest: String): Long = traiter {
     charger(ctx, uri).use { doc ->
       // Indexé par l'objet image lui-même, pas par son nom : chaque page a ses ressources et
       // presque tous les scanners nomment l'image /Im0 sur chaque page.

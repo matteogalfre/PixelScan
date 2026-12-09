@@ -1,12 +1,15 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Scanner, type Fichier } from '../../modules/scanner';
-import { imagesPartagees, importerPdfs } from '../lib/scan';
+import { Scanner, type Fichier, type Raccourci } from '../../modules/scanner';
+import { imagesPartagees, importerPdfs, scanner } from '../lib/scan';
 import { Attente } from './ui';
 import { signaler } from '../lib/erreurs';
 import { tr } from '../lib/i18n';
 
-/** Reçoit les fichiers partagés vers PixelScan (PDF → documents, images → recadrage). */
+/**
+ * Reçoit les fichiers partagés vers PixelScan (PDF → documents, images → recadrage), et les
+ * raccourcis de l'icône ou de la tuile (« Scanner », « Carte d'identité ») une fois l'app déverrouillée.
+ */
 export function Partages({ actif }: { actif: boolean }) {
   const [attente, setAttente] = useState<string | null>(null);
   const enCours = useRef(false);
@@ -31,11 +34,18 @@ export function Partages({ actif }: { actif: boolean }) {
     }
   };
 
+  const raccourci = (t: Raccourci | null) => {
+    if (t) scanner('nouveau', undefined, t === 'carte');
+  };
+
   useEffect(() => {
     if (!actif) return;
+    raccourci(Scanner.raccourciRecu());
     traiter(Scanner.partageRecu());
     const sub = Scanner.addListener('onPartage', (e) => traiter(e.fichiers));
-    return () => sub.remove();
+    // lu (et oublié) sur l'activité, pour ne pas le rejouer au prochain déverrouillage
+    const sub2 = Scanner.addListener('onRaccourci', () => raccourci(Scanner.raccourciRecu()));
+    return () => { sub.remove(); sub2.remove(); };
   }, [actif]);
 
   return attente ? <Attente texte={attente} /> : null;

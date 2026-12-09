@@ -38,6 +38,13 @@ object Annotations {
             dessinerSignature(toile, it, x, y, l, couleur)
           }
         }
+        // caviardage : un aplat opaque, fondu dans l'image (le texte dessous n'existe plus dans l'export)
+        "masque" -> {
+          val p = Paint().apply { style = Paint.Style.FILL; color = couleur }
+          val l = e.optDouble("largeur", 0.3).toFloat() * w
+          val ht = e.optDouble("hauteur", 0.05).toFloat() * h
+          toile.drawRect(x, y, x + l, y + ht, p)
+        }
         "texte" -> {
           val p = peinture(e.getDouble("taille").toFloat() * w, couleur, e.optString("police", "sans"), e.optBoolean("gras", false))
           val l = lignes(e.optString("texte"), p, w - x - w * 0.01f)

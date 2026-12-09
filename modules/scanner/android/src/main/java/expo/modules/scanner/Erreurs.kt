@@ -24,6 +24,8 @@ object Erreurs {
   const val MEMOIRE = "ERR_MEMORY"
   /** Plus de contexte Android (app en cours de fermeture). */
   const val CONTEXTE = "ERR_CONTEXT"
+  /** Fichier qui n'est pas une sauvegarde PixelScan (ou d'une version plus récente). */
+  const val SAUVEGARDE = "ERR_BACKUP"
   /** Tout le reste : erreur imprévue. */
   const val INCONNUE = "ERR_UNKNOWN"
 

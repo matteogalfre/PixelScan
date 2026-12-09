@@ -4,16 +4,19 @@ import android.graphics.Bitmap
 import org.opencv.android.OpenCVLoader
 import org.opencv.android.Utils
 import org.opencv.core.Core
+import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.MatOfDouble
 import org.opencv.core.MatOfPoint
 import org.opencv.core.MatOfPoint2f
 import org.opencv.core.Point
+import org.opencv.core.Scalar
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -87,6 +90,44 @@ object Detecteur {
     return r
   }
 
+  /**
+   * Détection sur la photo prise : cadre trouvé sur une version de 1000 px, puis chaque côté
+   * recalé sur une version de 2400 px, dans une bande étroite autour du premier cadre. Les
+   * coins gagnent en précision (une erreur d'un pixel à 1000 px en vaut quatre sur la photo) :
+   * moins de liseré sombre et de texte rogné. `secours` : cadre du direct, si la photo ne donne rien.
+   */
+  fun detecterPrecis(bmp: Bitmap, secours: FloatArray? = null): FloatArray? {
+    if (!init()) return secours
+    val petite = reduire(bmp, 1000)
+    val trouve = try { detecter(petite) } finally { if (petite !== bmp) petite.recycle() }
+    val base = trouve ?: secours ?: return null
+    return try { affinerPrecis(bmp, base) } catch (_: Throwable) { base }
+  }
+
+  private fun affinerPrecis(bmp: Bitmap, coins: FloatArray): FloatArray {
+    val moyenne = reduire(bmp, 2400)
+    val rgba = Mat(); val gris = Mat()
+    try {
+      Utils.bitmapToMat(moyenne, rgba)
+      Imgproc.cvtColor(rgba, gris, Imgproc.COLOR_RGBA2GRAY)
+      // le cadre est déjà juste à ~0,5 % près : bande de ±0,6 % de la diagonale (≈ 18 px)
+      return recaler(gris, coins, 0.006)
+    } finally {
+      rgba.release(); gris.release()
+      if (moyenne !== bmp) moyenne.recycle()
+    }
+  }
+
+  private fun reduire(b: Bitmap, cote: Int): Bitmap {
+    val s = cote.toFloat() / max(b.width, b.height)
+    if (s >= 1f) return b
+    return Bitmap.createScaledBitmap(b, max(1, (b.width * s).roundToInt()), max(1, (b.height * s).roundToInt()), true)
+  }
+
+  /** Coins (pixels, ordre hg, hd, bd, bg) à plat pour Format. */
+  fun aPlat(q: Array<Point>, sx: Double = 1.0, sy: Double = 1.0) =
+    DoubleArray(8) { if (it % 2 == 0) q[it / 2].x * sx else q[it / 2].y * sy }
+
   /** Recalage seul (sans le modèle) d'un cadre connu sur une nouvelle image RGBA. */
   fun recalerRgba(rgba: Mat, coins: FloatArray): FloatArray {
     val gris = Mat()
@@ -101,20 +142,27 @@ object Detecteur {
    * de l'image : pour chaque côté, on prend les pixels de contour (Canny) tout proches
    * et on y ajuste une droite. Les coins deviennent l'intersection des droites voisines.
    */
-  fun recaler(gris: Mat, coins: FloatArray): FloatArray {
+  fun recaler(gris: Mat, coins: FloatArray, tolerance: Double = 0.018): FloatArray {
     val w = gris.cols().toDouble(); val h = gris.rows().toDouble()
     val p = Array(4) { Point(coins[it * 2] * w, coins[it * 2 + 1] * h) }
+    val diag = hypot(w, h)
+    val tol = tolerance * diag
     val flou = Mat()
     Imgproc.GaussianBlur(gris, flou, Size(5.0, 5.0), 0.0)
     val med = mediane(flou)
     val bords = Mat()
     Imgproc.Canny(flou, bords, max(10.0, 0.5 * med), max(40.0, 1.2 * med))
+    // seuls les bords dans une bande autour du cadre comptent : pas les milliers de pixels du texte
+    val bande = Mat.zeros(bords.size(), CvType.CV_8U)
+    val contour = MatOfPoint(*p)
+    Imgproc.polylines(bande, listOf(contour), true, Scalar(255.0), max(3, (2 * tol).roundToInt() + 1))
+    Core.bitwise_and(bords, bande, bords)
+    contour.release(); bande.release()
     val nz = MatOfPoint()
     Core.findNonZero(bords, nz)
-    val points = if (nz.empty()) emptyArray() else nz.toArray().map { Point(it.x, it.y) }.toTypedArray()
+    val points = if (nz.empty()) emptyArray() else nz.toArray()
     flou.release(); bords.release(); nz.release()
-    val diag = hypot(w, h)
-    val r = affiner(p, points, 0.018 * diag, exigeant = true)
+    val r = affiner(p, points, tol, exigeant = true)
     return FloatArray(8) { if (it % 2 == 0) (r[it / 2].x / w).toFloat() else (r[it / 2].y / h).toFloat() }
   }
 
@@ -168,7 +216,12 @@ object Detecteur {
       .filter { it.second >= aireMin && it.second <= aireMax }
       .sortedByDescending { it.second }
       .take(6)
-    var trouve: Array<Point>? = null
+    // Le plus grand quadrilatère l'emporte, mais une feuille aux proportions d'une A4 compte
+    // 30 % de plus : la feuille plutôt que le sous-main, le livre ou l'écran autour d'elle.
+    val w = binaire.cols().toDouble(); val h = binaire.rows().toDouble()
+    var retenu: Array<Point>? = null
+    var sonContour: Array<Point>? = null
+    var score = 0.0
     for ((c, _) in tries) {
       val tous = c.toArray()
       val c2f = MatOfPoint2f(*tous)
@@ -181,15 +234,19 @@ object Detecteur {
         if (pts.size != 4) continue
         // MatOfPoint temporaire libéré tout de suite : appelé à chaque image du direct
         val quad = MatOfPoint(*pts)
-        val bon = Imgproc.isContourConvex(quad) && Imgproc.contourArea(quad) >= aireMin
+        val aire = Imgproc.contourArea(quad)
+        val bon = Imgproc.isContourConvex(quad) && aire >= aireMin
         quad.release()
-        if (bon) { trouve = affiner(ordonner(pts), tous); break }
+        if (!bon) continue
+        val q = ordonner(pts)
+        val sc = aire * (if (Format.estA4(Format.proportions(aPlat(q), w, h))) 1.3 else 1.0)
+        if (sc > score) { score = sc; retenu = q; sonContour = tous }
+        break
       }
       c2f.release()
-      if (trouve != null) break
     }
     contours.forEach { it.release() }
-    return trouve
+    return retenu?.let { affiner(it, sonContour!!) }
   }
 
   // ---------- affinage des coins par ajustement de droites ----------
@@ -268,17 +325,41 @@ object Detecteur {
     return arrayOf(hg, hd, bd, bg)
   }
 
-  /** Redresse la zone délimitée par les coins normalisés. */
+  /** Coins qui sont ceux de l'image entière (pas de cadre : rien à redresser ni à rogner). */
+  private fun imageEntiere(c: FloatArray): Boolean {
+    val ref = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f)
+    return (0 until 8).all { abs(c[it] - ref[it]) < 0.002f }
+  }
+
+  /**
+   * Redresse la zone délimitée par les coins normalisés, aux vraies proportions de la feuille
+   * (la perspective est défaite, voir Format) et calée exactement sur l'A4 ou la carte d'identité
+   * quand elle en est proche. Un liseré de 0,25 % est rogné tout autour : le bord du papier et
+   * son ombre ne laissent plus de trait sombre.
+   */
   fun redresser(entree: Mat, coins: FloatArray): Mat {
     val w = entree.cols().toDouble()
     val h = entree.rows().toDouble()
     val p = Array(4) { Point(coins[it * 2] * w, coins[it * 2 + 1] * h) }
     val largeur = max(hypot(p[1].x - p[0].x, p[1].y - p[0].y), hypot(p[2].x - p[3].x, p[2].y - p[3].y))
     val hauteur = max(hypot(p[3].x - p[0].x, p[3].y - p[0].y), hypot(p[2].x - p[1].x, p[2].y - p[1].y))
-    val ow = max(1, largeur.roundToInt())
-    val oh = max(1, hauteur.roundToInt())
+    var ow: Int; var oh: Int; var marge = 0.0
+    if (imageEntiere(coins)) {
+      ow = max(1, largeur.roundToInt()); oh = max(1, hauteur.roundToInt())
+    } else {
+      val r = Format.aimanter(Format.proportions(aPlat(p), w, h))
+      // définition : celle du plus grand côté vu sur la photo
+      val grand = max(largeur, hauteur)
+      ow = max(1, (if (r >= 1) grand else grand * r).roundToInt())
+      oh = max(1, (if (r >= 1) grand / r else grand).roundToInt())
+      marge = 0.0025 * max(ow, oh)
+    }
     val de = MatOfPoint2f(*p)
-    val vers = MatOfPoint2f(Point(0.0, 0.0), Point(ow - 1.0, 0.0), Point(ow - 1.0, oh - 1.0), Point(0.0, oh - 1.0))
+    // les coins du papier tombent juste hors de l'image de sortie : le liseré est rogné
+    val vers = MatOfPoint2f(
+      Point(-marge, -marge), Point(ow - 1.0 + marge, -marge),
+      Point(ow - 1.0 + marge, oh - 1.0 + marge), Point(-marge, oh - 1.0 + marge),
+    )
     val m = Imgproc.getPerspectiveTransform(de, vers)
     val sortie = Mat(oh, ow, entree.type())
     Imgproc.warpPerspective(entree, sortie, m, Size(ow.toDouble(), oh.toDouble()), Imgproc.INTER_CUBIC)

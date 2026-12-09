@@ -1,0 +1,6 @@
+• Pages straightened to their true shape, snapped to A4 or ID card, no dark border.
+• Anti-fraud watermark ("Copy for…") and maximum PDF size when exporting.
+• 30-day bin with Undo, select several documents.
+• Backup to one file (password optional) and restore.
+• Redact before sending, icon shortcuts and a Scan tile.
+• Import a PDF or an image from your files.

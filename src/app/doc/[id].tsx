@@ -10,7 +10,7 @@ import { GrillePages } from '../../components/GrillePages';
 import { MenuDoc } from '../../components/MenuDoc';
 import { Attente, Bouton, DemandeNom, Entete, Feuille, LigneMenu, Rond, T } from '../../components/ui';
 import { dateCourte, majDoc, nbPages, nomPris, renommer, useDoc } from '../../lib/docs';
-import { depuisGalerie, depuisPdf, scanner } from '../../lib/scan';
+import { depuisFichiers, depuisGalerie, scanner } from '../../lib/scan';
 import { c, f, r } from '../../theme';
 import { tr } from '../../lib/i18n';
 
@@ -57,10 +57,18 @@ export default function Document() {
           onPress={async () => { setSource(false); if (await depuisGalerie('ajout', doc.id)) router.push('/recadrage'); }}
         />
         <LigneMenu
-          icone="document-outline"
-          texte={tr('Fichier PDF', 'PDF file')}
-          detail={tr('Ajoute toutes ses pages à la fin', 'Adds all its pages at the end')}
-          onPress={async () => { setSource(false); try { await depuisPdf(doc.id, setAttente); } finally { setAttente(null); } }}
+          icone="folder-open-outline"
+          texte={tr('Fichiers', 'Files')}
+          detail={tr('PDF ou image : les pages vont à la fin', 'PDF or image: the pages go at the end')}
+          onPress={async () => {
+            setSource(false);
+            try {
+              const r = await depuisFichiers('ajout', doc.id, false, setAttente);
+              if (r.images > 0) router.push('/recadrage');
+            } finally {
+              setAttente(null);
+            }
+          }}
         />
       </Feuille>
 

@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Modal, StyleSheet, View } from 'react-native';
 import { Scanner } from '../../modules/scanner';
 import { PaveCode } from '../components/PaveCode';
+import { Bandeau } from '../components/Bandeau';
 import { Partages } from '../components/Partages';
 import { Bouton, T } from '../components/ui';
 import { chargerDocs, RACINE } from '../lib/docs';
@@ -124,6 +125,7 @@ export default function Layout() {
       <View style={{ flex: 1 }} importantForAccessibility={verrouille ? 'no-hide-descendants' : 'auto'}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.fond }, animation: 'fade_from_bottom' }} />
         <Partages actif={!verrouille} />
+        <Bandeau />
       </View>
       {/* une fenêtre à part, ouverte en dernier : elle passe aussi au-dessus des feuilles et fenêtres déjà ouvertes */}
       <Modal visible={verrouille} animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => BackHandler.exitApp()}>

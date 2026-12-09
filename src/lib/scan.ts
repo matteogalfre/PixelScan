@@ -93,13 +93,39 @@ export async function importerPdfs(fichiers: { uri: string; nom: string }[], doc
   return { dernier, nombre: fichiers.length - echecs };
 }
 
-/** Choisit un ou plusieurs PDF et les importe. */
-export async function depuisPdf(docId?: string, onAvance?: (texte: string) => void): Promise<string | null> {
+/**
+ * Choisit des PDF ou des images dans les fichiers du téléphone (Documents, Téléchargements, Drive…),
+ * là où le sélecteur de photos ne va pas. Les images rejoignent le scan en cours et passent par le
+ * recadrage ; les PDF sont importés tels quels (à la fin de `docId` en mode ajout, sinon un document
+ * par PDF). Rend ce qui a été fait, pour savoir où aller ensuite.
+ */
+export async function depuisFichiers(
+  mode: Brouillon['mode'] = 'nouveau',
+  docId?: string,
+  ajouter = false,
+  onAvance?: (texte: string) => void,
+): Promise<{ images: number; pdfs: number; dernier: string | null }> {
   sortieVolontaire();
-  const r = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: false, multiple: true });
-  if (r.canceled || !r.assets?.length) return null;
-  const { dernier } = await importerPdfs(r.assets.map((a) => ({ uri: a.uri, nom: a.name ?? 'Document' })), docId, onAvance);
-  return r.assets.length > 1 && !docId ? null : dernier;
+  const r = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/*'], copyToCacheDirectory: false, multiple: true });
+  const rien = { images: 0, pdfs: 0, dernier: null };
+  if (r.canceled || !r.assets?.length) return rien;
+  const estPdf = (a: { mimeType?: string | null; name?: string | null }) => a.mimeType === 'application/pdf' || /\.pdf$/i.test(a.name ?? '');
+  const pdfs = r.assets.filter(estPdf);
+  const images = r.assets.filter((a) => !estPdf(a) && ((a.mimeType ?? '').startsWith('image/') || /\.(jpe?g|png|webp|heic|heif|bmp|gif)$/i.test(a.name ?? '')));
+  let dernier: string | null = null;
+  let nbImages = 0;
+  if (images.length) {
+    if (!ajouter) nouveauBrouillon(mode, docId);
+    const pages = await pagesDesImages(images.map((a) => a.uri));
+    if (pages.length) setBrouillon((b) => ({ ...b, pages: [...b.pages, ...pages] }));
+    nbImages = pages.length;
+  }
+  if (pdfs.length) {
+    const fait = await importerPdfs(pdfs.map((a) => ({ uri: a.uri, nom: a.name ?? 'Document' })), mode === 'ajout' ? docId : undefined, onAvance);
+    dernier = fait.dernier;
+    return { images: nbImages, pdfs: fait.nombre, dernier };
+  }
+  return { images: nbImages, pdfs: 0, dernier };
 }
 
 /** Images partagées vers l'app : elles passent par le recadrage comme un scan. */

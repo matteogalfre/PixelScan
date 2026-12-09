@@ -11,6 +11,7 @@ import { Attente, Bouton, Entete, Rond, Segment, T } from '../components/ui';
 import { fichier } from '../lib/docs';
 import { choisirPdf, OUTILS, sansExtension, sortie, taille, type Entree, type IdOutil, type Resultat } from '../lib/outils';
 import { importerPdfs } from '../lib/scan';
+import { POIDS_MAX, viserPoids } from '../lib/export';
 import { locale, pl, tr } from '../lib/i18n';
 import { sortieVolontaire } from '../lib/reglages';
 import { signaler } from '../lib/erreurs';
@@ -221,20 +222,50 @@ function Organiser({ lancer, setAttente, onGlisse, onDefiler }: { lancer: Lancer
 }
 
 function Compresser({ lancer }: { lancer: Lancer }) {
-  const [niveau, setNiveau] = useState<'0' | '1' | '2'>('1');
-  const aide = { '0': tr('Images à peine retouchées : pour imprimer.', 'Images barely touched: for printing.'), '1': tr('Le bon compromis pour un mail.', 'The right balance for email.'), '2': tr('Le plus léger, lisible à l’écran.', 'Smallest, readable on screen.') };
+  const [niveau, setNiveau] = useState<'0' | '1' | '2' | 'poids'>('1');
+  const [poids, setPoids] = useState(`${POIDS_MAX[1]}`);
+  const aide = {
+    '0': tr('Images à peine retouchées : pour imprimer.', 'Images barely touched: for printing.'),
+    '1': tr('Le bon compromis pour un mail.', 'The right balance for email.'),
+    '2': tr('Le plus léger, lisible à l’écran.', 'Smallest, readable on screen.'),
+    poids: tr('Pour les sites qui refusent les fichiers trop lourds : la meilleure qualité qui tient sous ce poids.', 'For sites that reject large files: the best quality that fits under this size.'),
+  };
   return (
     <>
       <T v="label">{tr('Niveau', 'Level')}</T>
-      <Segment options={[{ id: '0', libelle: tr('Légère', 'Light') }, { id: '1', libelle: tr('Moyenne', 'Medium') }, { id: '2', libelle: tr('Forte', 'Strong') }]} valeur={niveau} onChange={setNiveau} />
+      <Segment
+        options={[{ id: '0', libelle: tr('Légère', 'Light') }, { id: '1', libelle: tr('Moyenne', 'Medium') }, { id: '2', libelle: tr('Forte', 'Strong') }, { id: 'poids', libelle: tr('Poids max', 'Max size') }]}
+        valeur={niveau}
+        onChange={setNiveau}
+      />
+      {niveau === 'poids' && (
+        <Segment options={POIDS_MAX.map((p) => ({ id: `${p}`, libelle: taille(p) }))} valeur={poids} onChange={setPoids} />
+      )}
       <T v="petit">{aide[niveau]} {tr("Le texte n'est pas touché, seules les images sont réduites.", 'Text is untouched, only images are reduced.')}</T>
       <UnPdf
         libelle={tr('Compresser', 'Compress')}
         lancer={lancer}
         faire={async (e) => {
           const dest = sortie(`${sansExtension(e.nom)} (${tr('compressé', 'compressed')}).pdf`);
-          const t = await Scanner.pdfCompresser(e.uri, Number(niveau), dest);
-          return { chemin: dest, nom: dest.split('/').pop()!, taille: t, avant: e.taille, mime: 'application/pdf' };
+          if (niveau !== 'poids') {
+            const t = await Scanner.pdfCompresser(e.uri, Number(niveau), dest);
+            return { chemin: dest, nom: dest.split('/').pop()!, taille: t, avant: e.taille, mime: 'application/pdf' };
+          }
+          const max = Number(poids);
+          // déjà sous le poids voulu : rien à faire, on rend le fichier tel quel
+          if (e.taille > 0 && e.taille <= max) {
+            ToastAndroid.show(tr(`Ce PDF fait déjà moins de ${taille(max)}`, `This PDF is already under ${taille(max)}`), ToastAndroid.LONG);
+            await Scanner.copier(e.uri, dest).catch(async () => Scanner.pdfOrganiser(e.uri, [...Array(await Scanner.pdfPages(e.uri)).keys()], [], dest));
+            return { chemin: dest, nom: dest.split('/').pop()!, taille: e.taille, avant: e.taille, mime: 'application/pdf' };
+          }
+          const r = await viserPoids(max, dest, (x, chemin) => Scanner.pdfReduire(e.uri, x.cote, x.jpeg / 100, chemin));
+          if (!r.atteint) {
+            ToastAndroid.show(
+              tr(`Impossible de descendre sous ${taille(max)} : le texte ou les polices pèsent déjà trop`, `Could not get below ${taille(max)}: text or fonts already weigh too much`),
+              ToastAndroid.LONG,
+            );
+          }
+          return { chemin: r.chemin, nom: dest.split('/').pop()!, taille: r.taille, avant: e.taille, mime: 'application/pdf' };
         }}
       />
     </>

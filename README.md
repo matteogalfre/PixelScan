@@ -35,11 +35,18 @@ Obtainium keeps the app up to date straight from this repository's releases. And
 - [x] Filters: Original, Auto (shadows removed), Sharp B&W (pure white paper, ready to print), Bright, plus brightness and contrast
 - [x] Pinch or double tap to zoom on a page
 - [x] Draw your signature once and place it in one gesture, add text, the date or a check mark, two fingers to resize and rotate
+- [x] Redact: black or white boxes over an IBAN or a number, burned into the page so nothing is left underneath
 - [x] Reorder, rotate, duplicate and extract pages, merge two documents
 - [x] Folders with an icon and a color
 - [x] PDF tools that keep text and links: merge, organize pages, compress, add or remove a password, images to PDF, PDF to images, page numbers
 - [x] Import photos and PDFs, or share them to PixelScan from any app
 - [x] Export as PDF (A4 pages) or JPEG in four quality levels, to share or save in Downloads/PixelScan
+- [x] Maximum file size for PDFs (500 KB, 1 MB, 2 MB, 5 MB), for sites that reject large files
+- [x] Anti-fraud watermark: "Copy for agency X, 12/09/2026" written across every page of the copy you send
+- [x] Select several documents to share, file, merge or delete them at once
+- [x] Bin: deleted documents stay 30 days, with Undo right after deleting
+- [x] Backup of all documents in one file (ZIP, or encrypted with a password), and restore on another phone
+- [x] Shortcuts: long press the icon for Scan or ID card, and a Scan tile in quick settings
 - [x] App lock with your phone's fingerprint or PIN, or a PixelScan code, and no document preview in recent apps
 
 ## Privacy

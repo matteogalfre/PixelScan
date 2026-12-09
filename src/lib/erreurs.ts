@@ -8,6 +8,7 @@ const MESSAGES: Record<string, string> = {
   ERR_IMAGE_READ: tr('Image illisible', 'Unreadable image'),
   ERR_SAVE: tr('Enregistrement impossible : stockage plein ou inaccessible', 'Could not save: storage full or unavailable'),
   ERR_MEMORY: tr('Pas assez de mémoire. Essayez avec moins de pages ou une qualité plus basse', 'Not enough memory. Try fewer pages or a lower quality'),
+  ERR_BACKUP: tr("Ce fichier n'est pas une sauvegarde PixelScan", 'This file is not a PixelScan backup'),
   ERR_CONTEXT: tr("L'app n'était pas prête, réessayez", 'The app was not ready, try again'),
 };
 

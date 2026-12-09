@@ -3,13 +3,13 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Animated, BackHandler, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Alert, Animated, BackHandler, Pressable, StyleSheet, ToastAndroid, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Scanner, ScannerView, type Detection, type Prise, type ScannerViewRef } from '../../modules/scanner';
-import { Bouton, Rond, T } from '../components/ui';
+import { Attente, Bouton, Feuille, LigneMenu, Rond, T } from '../components/ui';
 import { COINS_PLEINS, getBrouillon, setBrouillon, useBrouillon } from '../lib/brouillon';
 import { fichier, nouvelId } from '../lib/docs';
-import { CACHE, depuisGalerie } from '../lib/scan';
+import { CACHE, depuisFichiers, depuisGalerie } from '../lib/scan';
 import { c, f } from '../theme';
 import { pl, tr } from '../lib/i18n';
 import { reglages } from '../lib/reglages';
@@ -24,6 +24,31 @@ export default function Viseur() {
   const [auto, setAuto] = useState(() => reglages().captureAuto);
   const [det, setDet] = useState<Detection>({ found: false, stable: false });
   const flash = useRef(new Animated.Value(0)).current;
+  const [importer, setImporter] = useState(false);
+  const [attente, setAttente] = useState<string | null>(null);
+
+  // PDF ou images pris dans les fichiers du téléphone (Documents, Téléchargements, Drive…).
+  const importerFichiers = async () => {
+    setImporter(false);
+    try {
+      const r = await depuisFichiers(b.mode, b.docId, true, setAttente);
+      setAttente(null);
+      if (r.images > 0) return router.replace('/recadrage');
+      if (r.pdfs === 0) return;
+      if (getBrouillon().pages.length > 0) {
+        // des pages déjà prises attendent : on reste dans le viseur, le PDF est déjà rangé
+        ToastAndroid.show(tr(`${r.pdfs} PDF importé(s)`, `${r.pdfs} PDF(s) imported`), ToastAndroid.SHORT);
+      } else if (b.mode === 'ajout' && b.docId) {
+        router.back();
+      } else if (r.dernier && r.pdfs === 1) {
+        router.replace({ pathname: '/doc/[id]', params: { id: r.dernier } });
+      } else {
+        router.back();
+      }
+    } finally {
+      setAttente(null);
+    }
+  };
   const saut = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
@@ -153,7 +178,9 @@ export default function Viseur() {
           <Pressable
             style={[s.cote, carte && { opacity: 0 }]}
             disabled={carte}
-            onPress={async () => { if (await depuisGalerie(b.mode, b.docId, true)) router.replace('/recadrage'); }}
+            onPress={() => setImporter(true)}
+            accessibilityRole="button"
+            accessibilityLabel={tr('Importer des photos ou des fichiers', 'Import photos or files')}
           >
             <View style={s.galerie}><Ionicons name="images-outline" size={24} color={c.texte} /></View>
           </Pressable>
@@ -174,6 +201,22 @@ export default function Viseur() {
           </View>
         </View>
       </LinearGradient>
+
+      <Feuille visible={importer} onFermer={() => setImporter(false)} titre={tr('Importer', 'Import')}>
+        <LigneMenu
+          icone="images-outline"
+          texte={tr('Photos', 'Photos')}
+          detail={tr('Depuis la galerie, recadrées comme un scan', 'From the gallery, cropped like a scan')}
+          onPress={async () => { setImporter(false); if (await depuisGalerie(b.mode, b.docId, true)) router.replace('/recadrage'); }}
+        />
+        <LigneMenu
+          icone="folder-open-outline"
+          texte={tr('Fichiers', 'Files')}
+          detail={tr('PDF ou image, depuis Documents, Téléchargements ou Drive', 'PDF or image, from Documents, Downloads or Drive')}
+          onPress={importerFichiers}
+        />
+      </Feuille>
+      {attente ? <Attente texte={attente} /> : null}
     </View>
   );
 }

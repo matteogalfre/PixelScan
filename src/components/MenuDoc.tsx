@@ -2,8 +2,9 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { annoncer } from './Bandeau';
 import {
-  creerDossier, dateCourte, fichier, fusionner, nbPages, nomPris, rangerDoc, renommer, supprimerDoc, useDocs, useDossiers, type Doc,
+  creerDossier, dateCourte, fichier, fusionner, jeter, nbPages, nomPris, rangerDoc, renommer, restaurer, useDocs, useDossiers, type Doc,
 } from '../lib/docs';
 import { c, r } from '../theme';
 import { Export } from './Export';
@@ -28,13 +29,14 @@ export function MenuDoc({ doc, onFermer, apresSuppression, apresFusion }: {
 
   const ouvrir = (f: () => void) => { setCible(doc); onFermer(); setTimeout(f, 250); };
 
-  const supprimer = () => {
+  // à la corbeille, sans question : « Annuler » juste après, et 30 jours pour changer d'avis
+  const supprimer = async () => {
     if (!doc) return;
+    const { id, nom } = doc;
     onFermer();
-    Alert.alert(tr('Supprimer ce document ?', 'Delete this document?'), tr(`« ${doc.nom} » et ses ${nbPages(doc.pages.length)} seront effacés de l'app.`, `“${doc.nom}” and its ${nbPages(doc.pages.length)} will be erased from the app.`), [
-      { text: tr('Annuler', 'Cancel'), style: 'cancel' },
-      { text: tr('Supprimer', 'Delete'), style: 'destructive', onPress: async () => { await supprimerDoc(doc.id); apresSuppression?.(); } },
-    ]);
+    await jeter([id]);
+    apresSuppression?.();
+    annoncer(tr(`« ${nom} » mis à la corbeille`, `“${nom}” moved to the bin`), { libelle: tr('Annuler', 'Undo'), faire: () => restaurer([id]) });
   };
 
   const fusionnerAvec = (vers: Doc) => {

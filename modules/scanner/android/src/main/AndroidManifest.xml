@@ -11,5 +11,16 @@
         android:name="android.support.FILE_PROVIDER_PATHS"
         android:resource="@xml/pixelscan_fichiers" />
     </provider>
+    <!-- tuile « Scanner » des réglages rapides (aucune permission en plus pour l'app) -->
+    <service
+      android:name="expo.modules.scanner.TuileScan"
+      android:exported="true"
+      android:icon="@drawable/pixelscan_tuile"
+      android:label="@string/pixelscan_tuile"
+      android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+    </service>
   </application>
 </manifest>

@@ -1,0 +1,6 @@
+• Pages redressées aux vraies proportions, calées sur l'A4 ou la carte d'identité, sans liseré sombre.
+• Filigrane anti-fraude (« Copie pour… ») et poids maximal du PDF à l'export.
+• Corbeille de 30 jours avec Annuler, sélection de plusieurs documents.
+• Sauvegarde dans un fichier (avec mot de passe si on veut) et restauration.
+• Masquer une zone avant d'envoyer, raccourcis de l'icône et tuile Scanner.
+• Importer un PDF ou une image depuis les fichiers.

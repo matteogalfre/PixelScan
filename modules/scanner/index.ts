@@ -20,6 +20,9 @@ export type Prise = {
 /** Fichier reçu par « Partager → PixelScan ». */
 export type Fichier = { uri: string; nom: string; mime: string };
 
+/** Raccourci de l'icône ou tuile des réglages rapides qui a ouvert l'app. */
+export type Raccourci = 'scan' | 'carte';
+
 export type ScannerViewRef = { capture(): Promise<void> };
 
 type Props = ViewProps & {
@@ -55,12 +58,19 @@ type ScannerNative = {
   pdfFusionner(uris: string[], dest: string): Promise<number>;
   pdfOrganiser(uri: string, pages: number[], rotations: number[], dest: string): Promise<number>;
   pdfCompresser(uri: string, niveau: number, dest: string): Promise<number>;
+  pdfReduire(uri: string, cote: number, qualite: number, dest: string): Promise<number>;
   pdfProteger(uri: string, mdp: string, dest: string): Promise<number>;
   pdfDeverrouiller(uri: string, mdp: string, dest: string): Promise<number>;
   pdfNumeroter(uri: string, dest: string): Promise<number>;
   partager(chemins: string[], mime: string, titre: string): void;
   partageRecu(): Fichier[];
+  raccourciRecu(): Raccourci | null;
   addListener(evt: 'onPartage', f: (e: { fichiers: Fichier[] }) => void): { remove(): void };
+  addListener(evt: 'onRaccourci', f: (e: { type: Raccourci }) => void): { remove(): void };
+  filigraner(src: string, dest: string, texte: string): Promise<string>;
+  sauvegarder(racine: string, dest: string, manifeste: string, mdp: string | null): Promise<number>;
+  sauvegardeChiffree(uri: string): Promise<boolean>;
+  ouvrirSauvegarde(uri: string, dossier: string, mdp: string | null): Promise<string>;
   enregistrer(chemin: string, nom: string, mime: string): Promise<string>;
   hacher(texte: string): Promise<string>;
   aleatoire(octets: number): Promise<string>;

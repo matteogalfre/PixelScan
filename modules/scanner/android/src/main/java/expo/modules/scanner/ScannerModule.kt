@@ -40,12 +40,14 @@ class ScannerModule : Module() {
     Name("Scanner")
 
     OnCreate {
+      // raccourcis de l'icône (« Scanner », « Carte d'identité ») : appel système, hors du démarrage
+      appContext.reactContext?.applicationContext?.let { c -> Thread { runCatching { Raccourcis.installer(c) } }.start() }
       // OpenCV et le modèle se chargent au premier besoin (viseur, rendu, détection) : démarrage plus rapide.
       // Photos de prise d'une session précédente : les scans en cours ne survivent pas à un redémarrage.
       appContext.reactContext?.let { c -> runCatching { File(c.cacheDir, "prises").deleteRecursively() } }
     }
 
-    Events("onPartage")
+    Events("onPartage", "onRaccourci")
 
     // Pas de vignette des documents dans les apps récentes (Android 13+), sans bloquer
     // les captures d'écran comme le ferait FLAG_SECURE.
@@ -55,6 +57,12 @@ class ScannerModule : Module() {
 
     // Partage reçu (« Partager → PixelScan ») pendant que l'app tourne déjà
     OnNewIntent { intent ->
+      // gardé sur l'activité : si l'app est verrouillée, le JS le lira au déverrouillage (raccourciRecu)
+      Raccourcis.type(intent)?.let {
+        appContext.currentActivity?.intent = intent
+        sendEvent("onRaccourci", mapOf("type" to it))
+        return@OnNewIntent
+      }
       val f = fichiersPartages(intent)
       if (f.isNotEmpty()) {
         appContext.currentActivity?.intent = intent
@@ -68,6 +76,14 @@ class ScannerModule : Module() {
       val f = fichiersPartages(a.intent)
       if (f.isNotEmpty()) a.intent = Intent(Intent.ACTION_MAIN)
       f
+    }
+
+    /** Raccourci (icône, tuile) qui a ouvert l'app : « scan », « carte » ou null ; puis oublié. */
+    Function("raccourciRecu") {
+      val a = appContext.currentActivity ?: return@Function null
+      val t = Raccourcis.type(a.intent)
+      if (t != null) a.intent = Intent(Intent.ACTION_MAIN)
+      t
     }
 
     /** Dossier privé de l'app où vivent les documents. */
@@ -105,7 +121,10 @@ class ScannerModule : Module() {
         val d = File(dest)
         d.parentFile?.mkdirs()
         val s = File(Rendu.chemin(src))
-        if (!s.renameTo(d)) { s.copyTo(d, overwrite = true); s.delete() }
+        if (!s.renameTo(d)) {
+          if (s.isDirectory) { s.copyRecursively(d, overwrite = true); s.deleteRecursively() }
+          else { s.copyTo(d, overwrite = true); s.delete() }
+        }
         d.absolutePath
       }
     }
@@ -130,9 +149,9 @@ class ScannerModule : Module() {
       enFond(null, Erreurs.INCONNUE) {
         // modèle chargé à la première détection s'il ne l'a pas été par le viseur (import de la galerie)
         Segmenteur.init(ctx)
-        val bmp = Rendu.charger(ctx, chemin, 1000)
+        val bmp = Rendu.charger(ctx, chemin, 2400)
         try {
-          Detecteur.detecter(bmp)?.map { it.toDouble() }
+          Detecteur.detecterPrecis(bmp)?.map { it.toDouble() }
         } finally {
           bmp.recycle()
         }
@@ -185,6 +204,24 @@ class ScannerModule : Module() {
       enFond(voieLourde, Erreurs.INCONNUE) { Annotations.appliquer(ctx, src, dest, json); dest }
     }
 
+    /** Filigrane anti-fraude répété en diagonale, fondu dans l'image. */
+    AsyncFunction("filigraner") Coroutine { src: String, dest: String, texte: String ->
+      enFond(voieLourde, Erreurs.INCONNUE) { Filigrane.appliquer(ctx, src, dest, texte); dest }
+    }
+
+    // ---------- sauvegarde ----------
+
+    AsyncFunction("sauvegarder") Coroutine { racine: String, dest: String, manifeste: String, mdp: String? ->
+      enFond(voieLourde, Erreurs.ENREGISTREMENT, io = true) { Sauvegarde.creer(ctx, racine, dest, manifeste, mdp) }
+    }
+    AsyncFunction("sauvegardeChiffree") Coroutine { uri: String ->
+      enFond(null, Erreurs.SAUVEGARDE, io = true) { Sauvegarde.chiffree(ctx, uri) }
+    }
+    /** Vérifie et décompresse une sauvegarde dans `dossier` ; rend son manifeste (JSON). */
+    AsyncFunction("ouvrirSauvegarde") Coroutine { uri: String, dossier: String, mdp: String? ->
+      enFond(voieLourde, Erreurs.SAUVEGARDE, io = true) { Sauvegarde.ouvrir(ctx, uri, dossier, mdp) }
+    }
+
     // ---------- outils PDF (sans perte) ----------
 
     AsyncFunction("tailleFichier") Coroutine { uri: String ->
@@ -201,6 +238,9 @@ class ScannerModule : Module() {
     }
     AsyncFunction("pdfCompresser") Coroutine { uri: String, niveau: Int, dest: String ->
       enFond(voieLourde, Erreurs.LECTURE_PDF) { OutilsPdf.compresser(ctx, uri, niveau, dest) }
+    }
+    AsyncFunction("pdfReduire") Coroutine { uri: String, cote: Int, qualite: Double, dest: String ->
+      enFond(voieLourde, Erreurs.LECTURE_PDF) { OutilsPdf.reduire(ctx, uri, cote, qualite.toFloat(), dest) }
     }
     AsyncFunction("pdfProteger") Coroutine { uri: String, mdp: String, dest: String ->
       enFond(voieLourde, Erreurs.LECTURE_PDF) { OutilsPdf.proteger(ctx, uri, mdp, dest) }

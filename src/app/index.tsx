@@ -2,16 +2,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, BackHandler, FlatList, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { annoncer } from '../components/Bandeau';
+import { Export } from '../components/Export';
 import { MenuDoc, ouvrirDoc } from '../components/MenuDoc';
 import { Attente, Bouton, DemandeNom, Feuille, LigneMenu, Rond, T } from '../components/ui';
-import { creerDossier, dateCourte, fichier, modifierDossier, nbPages, useDocs, useDossiers, type Doc, type Dossier } from '../lib/docs';
+import { creerDossier, dateCourte, fichier, fusionner, jeter, modifierDossier, nbPages, rangerDoc, restaurer, useCorbeille, useDocs, useDossiers, type Doc, type Dossier } from '../lib/docs';
 import { EditeurDossier } from '../components/EditeurDossier';
-import { depuisGalerie, depuisPdf, scanner } from '../lib/scan';
+import { depuisFichiers, depuisGalerie, scanner } from '../lib/scan';
 import { OUTILS } from '../lib/outils';
-import { locale, tr } from '../lib/i18n';
+import { locale, pl, tr } from '../lib/i18n';
 import { c, degradeAccent, f, r } from '../theme';
 
 /** Pour chercher sans tenir compte des accents ni des majuscules (« ete » trouve « Été »). */
@@ -41,12 +43,39 @@ export default function Accueil() {
   const [dossier, setDossier] = useState<string | null>(null);
   const [modifier, setModifier] = useState<Dossier | null>(null);
   const [nouveauDossier, setNouveauDossier] = useState(false);
+  const corbeille = useCorbeille();
+  // sélection multiple : appui long sur un document, puis toucher les autres
+  const [choisis, setChoisis] = useState<Set<string>>(new Set());
+  const [exporterSel, setExporterSel] = useState<'partager' | 'enregistrer' | null>(null);
+  const [rangerSel, setRangerSel] = useState(false);
+  const [plusSel, setPlusSel] = useState(false);
+  const [travail, setTravail] = useState<string | null>(null);
+  const selection = choisis.size > 0;
+  const basculer = (id: string) => setChoisis((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const finSelection = () => setChoisis(new Set());
 
-  const importerPdf = async () => {
+  // retour du téléphone : on sort d'abord de la sélection
+  useEffect(() => {
+    if (!selection) return;
+    const h = BackHandler.addEventListener('hardwareBackPress', () => { finSelection(); return true; });
+    return () => h.remove();
+  }, [selection]);
+  // documents disparus entre-temps (supprimés, fusionnés) : plus sélectionnés
+  useEffect(() => {
+    if (!selection) return;
+    const ids = new Set(docs.map((d) => d.id));
+    if ([...choisis].some((id) => !ids.has(id))) setChoisis(new Set([...choisis].filter((id) => ids.has(id))));
+  }, [docs]);
+
+  // PDF ou images depuis les fichiers du téléphone : les images passent par le recadrage, chaque
+  // PDF devient un document.
+  const importerFichiers = async () => {
     setImporter(false);
     try {
-      const id = await depuisPdf(undefined, setAttente);
-      if (id) ouvrirDoc(id);
+      const r = await depuisFichiers('nouveau', undefined, false, setAttente);
+      setAttente(null);
+      if (r.images > 0) router.push('/recadrage');
+      else if (r.dernier && r.pdfs === 1) ouvrirDoc(r.dernier);
     } finally {
       setAttente(null);
     }
@@ -62,12 +91,65 @@ export default function Accueil() {
     return l;
   }, [docs, recherche, tri, dossier]);
 
+  const selectionnes = liste.filter((d) => choisis.has(d.id));
+
+  const jeterSel = async () => {
+    const ids = selectionnes.map((d) => d.id);
+    finSelection();
+    await jeter(ids);
+    annoncer(tr(`${ids.length} ${pl(ids.length, 'document mis', 'documents mis')} à la corbeille`, `${ids.length} ${pl(ids.length, 'document', 'documents')} moved to the bin`), {
+      libelle: tr('Annuler', 'Undo'),
+      faire: () => restaurer(ids),
+    });
+  };
+
+  // le premier (dans l'ordre affiché) reçoit les pages des suivants
+  const fusionnerSel = () => {
+    setPlusSel(false);
+    const [vers, ...autres] = selectionnes;
+    if (!vers || !autres.length) return;
+    const pagesEnPlus = autres.reduce((n, d) => n + d.pages.length, 0);
+    Alert.alert(
+      tr(`Fusionner ${selectionnes.length} documents ?`, `Merge ${selectionnes.length} documents?`),
+      tr(`Les ${nbPages(pagesEnPlus)} des autres vont à la fin de « ${vers.nom} », dans l'ordre affiché. Les autres documents disparaissent ensuite.`,
+        `The ${nbPages(pagesEnPlus)} of the others go to the end of “${vers.nom}”, in the order shown. The other documents are then removed.`),
+      [
+        { text: tr('Annuler', 'Cancel'), style: 'cancel' },
+        {
+          text: tr('Fusionner', 'Merge'),
+          onPress: async () => {
+            finSelection();
+            setTravail(tr('Fusion…', 'Merging…'));
+            try { for (const d of autres) await fusionner(d.id, vers.id); } finally { setTravail(null); }
+            ouvrirDoc(vers.id);
+          },
+        },
+      ],
+    );
+  };
+
   const larg = (width - 16 * 2 - 12) / 2;
   const pages = docs.reduce((n, d) => n + d.pages.length, 0);
 
   const enTete = (
     <View style={[s.tete, { paddingTop: ins.top + 6 }]}>
-      {chercher ? (
+      {selection ? (
+        <View style={s.ligneTitre}>
+          <Rond nom="close" variante="plein" taille={20} style={s.rondTete} libelle={tr('Fin de la sélection', 'End selection')} onPress={finSelection} />
+          <T v="sous" style={{ flex: 1, marginLeft: 4 }} numberOfLines={1}>{tr(`${choisis.size} ${pl(choisis.size, 'choisi', 'choisis')}`, `${choisis.size} selected`)}</T>
+          <View style={s.boutonsTete}>
+            <Rond
+              nom={choisis.size === liste.length ? 'remove-circle-outline' : 'checkmark-done'}
+              variante="plein" taille={20} style={s.rondTete}
+              libelle={choisis.size === liste.length ? tr('Tout décocher', 'Select none') : tr('Tout choisir', 'Select all')}
+              onPress={() => setChoisis(choisis.size === liste.length ? new Set() : new Set(liste.map((d) => d.id)))}
+            />
+            <Rond nom="share-social-outline" variante="plein" taille={20} style={s.rondTete} libelle={tr('Partager', 'Share')} onPress={() => setExporterSel('partager')} />
+            <Rond nom="trash-outline" variante="plein" taille={20} style={s.rondTete} couleur={c.danger} libelle={tr('Supprimer', 'Delete')} onPress={jeterSel} />
+            <Rond nom="ellipsis-vertical" variante="plein" taille={20} style={s.rondTete} libelle={tr('Plus d’options', 'More options')} onPress={() => setPlusSel(true)} />
+          </View>
+        </View>
+      ) : chercher ? (
         <View style={s.recherche}>
           <Ionicons name="search" size={19} color={c.doux} />
           <TextInput
@@ -99,7 +181,7 @@ export default function Accueil() {
           </View>
         </View>
       )}
-      {docs.length > 0 && (
+      {docs.length > 0 && !selection && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.dossiers} style={{ marginHorizontal: -16 }} keyboardShouldPersistTaps="handled">
           <Pressable onPress={() => setDossier(null)} style={[s.dossier, !dossier && s.dossierActif]} accessibilityRole="button" accessibilityState={{ selected: !dossier }}>
             <T style={[s.dossierTexte, !dossier && { color: c.fond }]}>{tr('Tous', 'All')}</T>
@@ -188,12 +270,15 @@ export default function Accueil() {
         }
         renderItem={({ item }) => (
           <Pressable
-            onPress={() => ouvrirDoc(item.id)}
-            accessibilityRole="button"
+            onPress={() => (selection ? basculer(item.id) : ouvrirDoc(item.id))}
+            onLongPress={() => basculer(item.id)}
+            accessibilityRole={selection ? 'checkbox' : 'button'}
+            accessibilityState={selection ? { checked: choisis.has(item.id) } : undefined}
             accessibilityLabel={`${item.nom}, ${nbPages(item.pages.length)}, ${dateCourte(item.cree)}`}
+            accessibilityHint={selection ? undefined : tr('Appui long pour choisir plusieurs documents', 'Long press to select several documents')}
             style={({ pressed }) => [{ width: larg }, pressed && { opacity: 0.75, transform: [{ scale: 0.98 }] }]}
           >
-            <View style={[s.carte, { height: larg * 1.3 }]}>
+            <View style={[s.carte, { height: larg * 1.3 }, choisis.has(item.id) && s.carteChoisie]}>
               <Image source={fichier(item.pages[0]?.miniature ?? '')} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.id} transition={150} />
               {item.pages.length > 1 && (
                 <View style={s.badge}>
@@ -201,7 +286,13 @@ export default function Accueil() {
                   <T style={s.badgeTexte}>{item.pages.length}</T>
                 </View>
               )}
-              <Rond nom="ellipsis-horizontal" taille={18} variante="verre" libelle={tr(`Options de ${item.nom}`, `Options for ${item.nom}`)} onPress={() => setMenu(item)} style={s.plus} />
+              {selection ? (
+                <View style={[s.coche, choisis.has(item.id) && s.cocheActive]} pointerEvents="none">
+                  {choisis.has(item.id) && <Ionicons name="checkmark" size={18} color={c.fond} />}
+                </View>
+              ) : (
+                <Rond nom="ellipsis-horizontal" taille={18} variante="verre" libelle={tr(`Options de ${item.nom}`, `Options for ${item.nom}`)} onPress={() => setMenu(item)} style={s.plus} />
+              )}
             </View>
             <T style={s.nom} numberOfLines={1}>{item.nom}</T>
             <T v="petit">{dateCourte(item.cree)}</T>
@@ -231,8 +322,48 @@ export default function Accueil() {
             onPress={() => { setPlus(false); setTimeout(() => setChoixTri(true), 250); }}
           />
         )}
-        <LigneMenu icone="settings-outline" texte={tr('Réglages', 'Settings')} detail={tr('Verrouillage, prise automatique, langue', 'App lock, auto capture, language')} onPress={() => { setPlus(false); router.push('/reglages'); }} />
+        {docs.length > 1 && (
+          <LigneMenu icone="checkmark-done" texte={tr('Choisir plusieurs', 'Select several')} detail={tr('Ou appui long sur un document', 'Or long press a document')} onPress={() => { setPlus(false); if (liste[0]) basculer(liste[0].id); }} />
+        )}
+        <LigneMenu
+          icone="trash-outline"
+          texte={tr('Corbeille', 'Bin')}
+          detail={corbeille.length ? tr(`${corbeille.length} ${pl(corbeille.length, 'document', 'documents')}, gardés 30 jours`, `${corbeille.length} ${pl(corbeille.length, 'document', 'documents')}, kept 30 days`) : tr('Vide', 'Empty')}
+          onPress={() => { setPlus(false); router.push('/corbeille'); }}
+        />
+        <LigneMenu icone="settings-outline" texte={tr('Réglages', 'Settings')} detail={tr('Verrouillage, sauvegarde, prise automatique, langue', 'App lock, backup, auto capture, language')} onPress={() => { setPlus(false); router.push('/reglages'); }} />
       </Feuille>
+
+      <Feuille visible={plusSel} onFermer={() => setPlusSel(false)} titre={tr(`${choisis.size} ${pl(choisis.size, 'document', 'documents')}`, `${choisis.size} ${pl(choisis.size, 'document', 'documents')}`)}>
+        <LigneMenu icone="download-outline" texte={tr('Enregistrer', 'Save')} detail={tr('Dans Téléchargements/PixelScan', 'In Downloads/PixelScan')} onPress={() => { setPlusSel(false); setTimeout(() => setExporterSel('enregistrer'), 250); }} />
+        <LigneMenu icone="folder-outline" texte={tr('Ranger dans un dossier', 'Move to folder')} onPress={() => { setPlusSel(false); setTimeout(() => setRangerSel(true), 250); }} />
+        {choisis.size > 1 && (
+          <LigneMenu icone="git-merge-outline" texte={tr('Fusionner en un document', 'Merge into one document')} detail={tr('Dans l’ordre affiché', 'In the order shown')} onPress={fusionnerSel} />
+        )}
+        <LigneMenu icone="trash-outline" danger texte={tr('Supprimer', 'Delete')} detail={tr('Gardés 30 jours dans la corbeille', 'Kept 30 days in the bin')} onPress={() => { setPlusSel(false); jeterSel(); }} />
+      </Feuille>
+
+      <Feuille visible={rangerSel} onFermer={() => setRangerSel(false)} titre={tr('Ranger dans…', 'Move to…')}>
+        <ScrollView style={{ maxHeight: 380 }}>
+          {dossiers.map((d) => (
+            <LigneMenu
+              key={d.nom}
+              icone={d.icone as any}
+              couleur={d.couleur}
+              texte={d.nom}
+              onPress={async () => { setRangerSel(false); const ids = [...choisis]; finSelection(); for (const id of ids) await rangerDoc(id, d.nom); }}
+            />
+          ))}
+        </ScrollView>
+        <LigneMenu
+          icone="add-circle-outline"
+          texte={tr('Nouveau dossier…', 'New folder…')}
+          onPress={() => { setRangerSel(false); setTimeout(() => setNouveauDossier(true), 250); }}
+        />
+        <LigneMenu icone="remove-circle-outline" texte={tr('Sortir du dossier', 'Remove from folder')} onPress={async () => { setRangerSel(false); const ids = [...choisis]; finSelection(); for (const id of ids) await rangerDoc(id, undefined); }} />
+      </Feuille>
+
+      <Export docs={selectionnes} action={exporterSel} onFermer={() => setExporterSel(null)} />
 
       <Feuille visible={choixTri} onFermer={() => setChoixTri(false)} titre={tr('Trier par', 'Sort by')}>
         {TRIS.map((t) => (
@@ -252,7 +383,12 @@ export default function Accueil() {
           detail={tr('Depuis la galerie, recadrées comme un scan', 'From the gallery, cropped like a scan')}
           onPress={async () => { setImporter(false); if (await depuisGalerie('nouveau')) router.push('/recadrage'); }}
         />
-        <LigneMenu icone="document-outline" texte={tr('Fichier PDF', 'PDF file')} detail={tr('Chaque page devient une page du document', 'Each page becomes a page of the document')} onPress={importerPdf} />
+        <LigneMenu
+          icone="folder-open-outline"
+          texte={tr('Fichiers', 'Files')}
+          detail={tr('PDF ou image, depuis Documents, Téléchargements ou Drive', 'PDF or image, from Documents, Downloads or Drive')}
+          onPress={importerFichiers}
+        />
         <LigneMenu icone="card-outline" texte={tr("Carte d'identité", 'ID card')} detail={tr('Recto et verso sur une seule page A4', 'Front and back on a single A4 page')} onPress={() => { setImporter(false); scanner('nouveau', undefined, true); }} />
       </Feuille>
 
@@ -277,11 +413,16 @@ export default function Accueil() {
           } else {
             setNouveauDossier(false);
             await creerDossier(d);
+            if (selection) {
+              const ids = [...choisis];
+              finSelection();
+              for (const id of ids) await rangerDoc(id, d.nom);
+            }
             setDossier(d.nom);
           }
         }}
       />
-      {attente && <Attente texte={attente} />}
+      {(attente || travail) && <Attente texte={attente ?? travail ?? undefined} />}
     </View>
   );
 }
@@ -324,6 +465,9 @@ const s = StyleSheet.create({
   badge: { position: 'absolute', left: 8, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(11,12,16,0.75)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 },
   badgeTexte: { fontFamily: f.demi, fontSize: 12 },
   plus: { position: 'absolute', top: 8, right: 8, width: 36, height: 36 },
+  carteChoisie: { borderColor: c.menthe, borderWidth: 2.5 },
+  coche: { position: 'absolute', top: 10, right: 10, width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: c.texte, backgroundColor: 'rgba(11,12,16,0.5)', alignItems: 'center', justifyContent: 'center' },
+  cocheActive: { backgroundColor: c.menthe, borderColor: c.menthe },
   nom: { fontFamily: f.demi, fontSize: 15, marginBottom: 2 },
   vide: { alignItems: 'center', gap: 12, marginTop: 70, paddingHorizontal: 30 },
   videHalo: { width: 150, height: 150, borderRadius: 75, backgroundColor: 'rgba(98,116,255,0.12)', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },

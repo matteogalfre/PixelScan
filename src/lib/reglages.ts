@@ -15,6 +15,10 @@ export type Reglages = {
   delaiVerrou: number;
   /** Prise de vue automatique quand la feuille ne bouge plus. */
   captureAuto: boolean;
+  /** Dernier destinataire saisi pour le filigrane anti-fraude (« agence X, dossier location »). */
+  filigrane?: string;
+  /** Date de la dernière sauvegarde (ms). */
+  derniereSauvegarde?: number;
   /** Codes faux d'affilée, et date jusqu'à laquelle le pavé est bloqué. */
   essais?: { echecs: number; jusqua: number };
 };

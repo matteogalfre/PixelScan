@@ -16,9 +16,11 @@ import { signaler } from '../lib/erreurs';
 
 const POLICES = { sans: 'sans-serif', serif: 'serif', mono: 'monospace' } as const;
 const COULEURS = [{ id: '#101828', nom: tr('Noir', 'Black') }, { id: '#1D3FBF', nom: tr('Bleu', 'Blue') }];
+/** Caches du caviardage : noir, ou blanc pour effacer sur du papier blanc. */
+const CACHES = [{ id: '#000000', nom: tr('Noir', 'Black') }, { id: '#FFFFFF', nom: tr('Blanc', 'White') }];
 type Rect = { x: number; y: number; w: number; h: number };
 
-/** Signer et poser du texte sur les pages d'un document. */
+/** Signer, poser du texte et caviarder les pages d'un document. */
 export default function Annoter() {
   const { doc: docId, page: pageId } = useLocalSearchParams<{ doc: string; page: string }>();
   const doc = useDoc(docId);
@@ -137,6 +139,13 @@ export default function Annoter() {
 
   const aujourdhui = () => new Date().toLocaleDateString(locale);
 
+  // caviardage : un rectangle opaque à poser sur un IBAN, un numéro… fondu dans la page à l'enregistrement
+  const poserMasque = () => {
+    const id = nouvelId();
+    changer((l) => [...l, { id, type: 'masque', x: 0.3, y: emplacement(), largeur: 0.4, hauteur: 0.04, couleur: CACHES[0].id }]);
+    setChoisi(id);
+  };
+
   const enregistrer = async () => {
     setEnCours(true);
     try {
@@ -212,12 +221,15 @@ export default function Annoter() {
               <Text style={[s.puceTexte, { fontWeight: '700' }]}>{tr('Gras', 'Bold')}</Text>
             </Pressable>
           </View>
+        ) : sel?.type === 'masque' ? (
+          <T v="petit" style={{ textAlign: 'center' }}>{tr('Glissez pour déplacer · poignée pour la taille. Ce qui est dessous disparaît du fichier.', 'Drag to move · handle to resize. What is underneath is removed from the file.')}</T>
         ) : sel ? (
           <T v="petit" style={{ textAlign: 'center' }}>{tr('Glissez pour déplacer · deux doigts pour agrandir et pivoter', 'Drag to move · two fingers to resize and rotate')}</T>
         ) : (
           <T v="petit" style={{ textAlign: 'center' }}>{tr('Ajoutez une signature ou du texte, puis placez-le', 'Add a signature or text, then place it')}</T>
         )}
-        <View style={s.outils}>
+        {/* 7 outils : ils défilent plutôt que de rétrécir jusqu'à couper les libellés */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.outils} style={{ marginHorizontal: -16, flexGrow: 0 }}>
           <Outil
             icone="create-outline"
             texte={tr('Signature', 'Signature')}
@@ -227,18 +239,29 @@ export default function Annoter() {
           <Outil icone="text-outline" texte={tr('Texte', 'Text')} onPress={() => setTexte({ initial: '' })} />
           <Outil icone="calendar-outline" texte={tr('Date', 'Date')} onPress={() => poserTexte(aujourdhui(), 0.04)} />
           <Outil icone="checkmark" texte={tr('Coche', 'Check')} onPress={() => poserTexte('✓', 0.06)} />
-          <Pressable
-            onPress={() => {
-              const n = COULEURS[(COULEURS.findIndex((x) => x.id === couleur) + 1) % COULEURS.length].id;
-              setCouleur(n);
-              if (sel) maj(sel.id, { couleur: n });
-            }}
-            style={s.outil}
-          >
-            <View style={[s.pastille, { backgroundColor: sel?.couleur ?? couleur }]} />
-            <T style={s.outilTexte}>{COULEURS.find((x) => x.id === (sel?.couleur ?? couleur))?.nom}</T>
-          </Pressable>
-        </View>
+          <Outil icone="eye-off-outline" texte={tr('Masquer', 'Redact')} onPress={poserMasque} />
+          {sel?.type === 'masque' ? (
+            <Pressable
+              onPress={() => maj(sel.id, { couleur: CACHES[(CACHES.findIndex((x) => x.id === sel.couleur) + 1) % CACHES.length].id })}
+              style={s.outil}
+            >
+              <View style={[s.pastille, { backgroundColor: sel.couleur, borderRadius: 4 }]} />
+              <T style={s.outilTexte}>{CACHES.find((x) => x.id === sel.couleur)?.nom}</T>
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={() => {
+                const n = COULEURS[(COULEURS.findIndex((x) => x.id === couleur) + 1) % COULEURS.length].id;
+                setCouleur(n);
+                if (sel) maj(sel.id, { couleur: n });
+              }}
+              style={s.outil}
+            >
+              <View style={[s.pastille, { backgroundColor: sel?.couleur ?? couleur }]} />
+              <T style={s.outilTexte}>{COULEURS.find((x) => x.id === (sel?.couleur ?? couleur))?.nom}</T>
+            </Pressable>
+          )}
+        </ScrollView>
         {signature && (
           <Pressable onPress={() => setPad('refaire')} hitSlop={6} style={{ alignSelf: 'center' }}>
             <T v="petit" style={{ color: c.accent }}>{tr('Refaire ma signature', 'Redo my signature')}</T>
@@ -306,6 +329,15 @@ function pincer(p: Pince, k: number, dAngle = 0): Partial<Annotation> {
   const a = p.a;
   let f = k;
   const maj: Partial<Annotation> = {};
+  if (a.type === 'masque') {
+    const l = borne((a.largeur ?? 0.3) * k, 0.02, 1.04);
+    const h = borne((a.hauteur ?? 0.04) * k, 0.008, 1.04);
+    return {
+      largeur: l, hauteur: h,
+      x: borne(a.x + ((a.largeur ?? 0.3) - l) / 2, -0.02, 0.98),
+      y: borne(a.y + ((a.hauteur ?? 0.04) - h) / 2, -0.02, 0.98),
+    };
+  }
   if (a.type === 'signature') {
     const l = borne((a.largeur ?? 0.3) * k, 0.05, 0.95);
     f = l / (a.largeur ?? 0.3);
@@ -334,7 +366,7 @@ function Element({ a, rect, signature, choisi, onChoisir, onDebut, onChanger, on
   const [boite, setBoite] = useState({ w: 0, h: 0 });
   const vivant = useRef({ a, rect, choisi, boite, onChoisir, onChanger, onEditer, onDebut });
   vivant.current = { a, rect, choisi, boite, onChoisir, onChanger, onEditer, onDebut };
-  const depart = useRef({ x: 0, y: 0, l: 0, t: 0, w: 0, gx: 0, gy: 0 });
+  const depart = useRef({ x: 0, y: 0, l: 0, t: 0, w: 0, h: 0, gx: 0, gy: 0 });
   const pince = useRef<Pince | null>(null);
   const aPince = useRef(false);
 
@@ -345,7 +377,7 @@ function Element({ a, rect, signature, choisi, onChoisir, onDebut, onChanger, on
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => {
       const { a: x } = vivant.current;
-      depart.current = { x: x.x, y: x.y, l: x.largeur ?? 0, t: x.taille ?? 0, w: 0, gx: 0, gy: 0 };
+      depart.current = { x: x.x, y: x.y, l: x.largeur ?? 0, t: x.taille ?? 0, w: 0, h: x.hauteur ?? 0, gx: 0, gy: 0 };
       pince.current = null; aPince.current = false;
       vivant.current.onDebut();
       if (!vivant.current.choisi) vivant.current.onChoisir();
@@ -381,12 +413,17 @@ function Element({ a, rect, signature, choisi, onChoisir, onDebut, onChanger, on
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => {
       const { a: x, boite: b } = vivant.current;
-      depart.current = { x: x.x, y: x.y, l: x.largeur ?? 0, t: x.taille ?? 0, w: b.w, gx: 0, gy: 0 };
+      depart.current = { x: x.x, y: x.y, l: x.largeur ?? 0, t: x.taille ?? 0, w: b.w, h: x.hauteur ?? 0, gx: 0, gy: 0 };
       vivant.current.onDebut();
     },
     onPanResponderMove: (_, g) => {
       const { a: x, rect: rr } = vivant.current;
-      if (x.type === 'signature') {
+      if (x.type === 'masque') {
+        vivant.current.onChanger({
+          largeur: Math.min(1.04, Math.max(0.02, depart.current.l + g.dx / rr.w)),
+          hauteur: Math.min(1.04, Math.max(0.008, depart.current.h + g.dy / rr.h)),
+        });
+      } else if (x.type === 'signature') {
         vivant.current.onChanger({ largeur: Math.min(0.95, Math.max(0.08, depart.current.l + g.dx / rr.w)) });
       } else {
         const k = Math.max(0.3, (depart.current.w + g.dx) / Math.max(1, depart.current.w));
@@ -398,7 +435,17 @@ function Element({ a, rect, signature, choisi, onChoisir, onDebut, onChanger, on
   const left = rect.x + a.x * rect.w;
   const top = rect.y + a.y * rect.h;
   let contenu;
-  if (a.type === 'signature') {
+  if (a.type === 'masque') {
+    contenu = (
+      <View
+        style={{
+          width: (a.largeur ?? 0.3) * rect.w, height: (a.hauteur ?? 0.04) * rect.h, backgroundColor: a.couleur,
+          // un cache blanc se voit sur l'écran sombre, pas sur la page : un liseré pour le repérer
+          borderWidth: a.couleur === '#FFFFFF' ? StyleSheet.hairlineWidth : 0, borderColor: c.pale,
+        }}
+      />
+    );
+  } else if (a.type === 'signature') {
     if (!signature) return null;
     const w = (a.largeur ?? 0.3) * rect.w;
     const h = w * signature.ratio;
@@ -427,7 +474,7 @@ function Element({ a, rect, signature, choisi, onChoisir, onDebut, onChanger, on
 
   return (
     <View
-      style={{ position: 'absolute', left, top, transform: [{ rotate: `${a.angle ?? 0}deg` }] }}
+      style={{ position: 'absolute', left, top, transform: [{ rotate: `${a.type === 'masque' ? 0 : a.angle ?? 0}deg` }] }}
       onLayout={(e) => { const b = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }; setBoite(b); onBoite(b); }}
     >
       <View {...deplacer.panHandlers} style={[s.element, choisi && s.elementChoisi]}>{contenu}</View>
@@ -462,8 +509,8 @@ const s = StyleSheet.create({
   croix: { top: -18, right: -18, backgroundColor: c.danger },
   coin: { bottom: -18, right: -18, backgroundColor: c.menthe },
   panneau: { backgroundColor: c.surface, borderTopLeftRadius: r.grand, borderTopRightRadius: r.grand, paddingTop: 14, paddingHorizontal: 16, gap: 12, borderWidth: 1, borderColor: c.ligne, borderBottomWidth: 0 },
-  outils: { flexDirection: 'row', gap: 6 },
-  outil: { flex: 1, alignItems: 'center', gap: 5, paddingVertical: 10, borderRadius: r.moyen, backgroundColor: c.fond, borderWidth: 1, borderColor: c.ligne },
+  outils: { flexDirection: 'row', gap: 6, paddingHorizontal: 16 },
+  outil: { width: 70, alignItems: 'center', gap: 5, paddingVertical: 10, borderRadius: r.moyen, backgroundColor: c.fond, borderWidth: 1, borderColor: c.ligne },
   outilTexte: { fontFamily: f.moyen, fontSize: 12 },
   style: { flexDirection: 'row', gap: 6, justifyContent: 'center' },
   puce: { paddingHorizontal: 12, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: c.fond, borderWidth: 1, borderColor: c.ligne },
