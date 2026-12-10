@@ -302,7 +302,9 @@ export default function Accueil() {
       </>
       )}
 
-      <LinearGradient colors={['rgba(11,12,16,0)', c.fond]} style={[s.dock, { paddingBottom: ins.bottom + 14 }]} pointerEvents="box-none">
+      {/* Fond plein sous les boutons : un simple dégradé laissait voir les pages blanches à travers « Outils » */}
+      <View style={[s.dock, { paddingBottom: ins.bottom + 14 }]} pointerEvents="box-none">
+        <LinearGradient colors={['rgba(11,12,16,0)', c.fond]} style={s.fondu} pointerEvents="none" />
         <Onglet icone="albums" texte={tr('Documents', 'Documents')} actif={onglet === 'docs'} onPress={() => setOnglet('docs')} />
         <Pressable onPress={() => scanner('nouveau')} style={({ pressed }) => [s.scanner, pressed && { transform: [{ scale: 0.97 }] }]}>
           <LinearGradient colors={degradeAccent} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.scannerFond}>
@@ -311,7 +313,7 @@ export default function Accueil() {
           </LinearGradient>
         </Pressable>
         <Onglet icone="construct" texte={tr('Outils', 'Tools')} actif={onglet === 'outils'} onPress={() => setOnglet('outils')} />
-      </LinearGradient>
+      </View>
 
       <Feuille visible={plus} onFermer={() => setPlus(false)}>
         {docs.length > 1 && (
@@ -472,7 +474,8 @@ const s = StyleSheet.create({
   vide: { alignItems: 'center', gap: 12, marginTop: 70, paddingHorizontal: 30 },
   videHalo: { width: 150, height: 150, borderRadius: 75, backgroundColor: 'rgba(98,116,255,0.12)', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
   videLogo: { width: 96, height: 96, borderRadius: 26 },
-  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 40, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 12 },
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 10, backgroundColor: c.fond, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 12 },
+  fondu: { position: 'absolute', left: 0, right: 0, top: -30, height: 30 },
   galerie: { width: 60, height: 60, borderRadius: 30, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.ligne, alignItems: 'center', justifyContent: 'center' },
   scanner: { borderRadius: 30, overflow: 'hidden', elevation: 10, shadowColor: c.accent },
   scannerFond: { height: 60, paddingHorizontal: 34, flexDirection: 'row', alignItems: 'center', gap: 10 },
