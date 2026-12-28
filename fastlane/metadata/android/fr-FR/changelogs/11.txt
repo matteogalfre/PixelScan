@@ -1,0 +1,2 @@
+• Ouvrir un PDF ou une image avec PixelScan ne montre plus « Unmatched Route » : le document s'ouvre une fois importé.
+• Un PDF ouvert pendant que l'appli tournait n'est plus importé deux fois.

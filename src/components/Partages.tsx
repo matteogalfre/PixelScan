@@ -31,7 +31,14 @@ export function Partages({ actif }: { actif: boolean }) {
     } finally {
       setAttente(null);
       enCours.current = false;
+      // un autre fichier a pu arriver pendant l'import
+      recevoir();
     }
+  };
+
+  // lu (et oublié) sur l'activité, pour ne pas réimporter le fichier au prochain déverrouillage
+  const recevoir = () => {
+    if (!enCours.current) traiter(Scanner.partageRecu());
   };
 
   const raccourci = (t: Raccourci | null) => {
@@ -41,8 +48,8 @@ export function Partages({ actif }: { actif: boolean }) {
   useEffect(() => {
     if (!actif) return;
     raccourci(Scanner.raccourciRecu());
-    traiter(Scanner.partageRecu());
-    const sub = Scanner.addListener('onPartage', (e) => traiter(e.fichiers));
+    recevoir();
+    const sub = Scanner.addListener('onPartage', recevoir);
     // lu (et oublié) sur l'activité, pour ne pas le rejouer au prochain déverrouillage
     const sub2 = Scanner.addListener('onRaccourci', () => raccourci(Scanner.raccourciRecu()));
     return () => { sub.remove(); sub2.remove(); };
